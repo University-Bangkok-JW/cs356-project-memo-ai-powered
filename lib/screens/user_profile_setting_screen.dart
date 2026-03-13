@@ -94,11 +94,11 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
     final db = await DatabaseHelper.instance.database;
     String now = DateTime.now().toIso8601String();
 
-    // บังคับพิมพ์เล็ก
+    // Force lowercase input for consistent uniqueness checks
     String finalName = _nameController.text.trim().isNotEmpty ? _nameController.text.trim().toLowerCase() : _existingName;
     String finalEmail = _emailController.text.trim().isNotEmpty ? _emailController.text.trim().toLowerCase() : _existingEmail;
 
-    // เช็คว่าชื่อใหม่หรืออีเมลใหม่ไปซ้ำกับคนอื่นหรือไม่
+    // Check whether the new name or email would collide with another user
     if (_nameController.text.trim().isNotEmpty || _emailController.text.trim().isNotEmpty) {
       final checkUser = await db.query(
         'users',

@@ -7,22 +7,18 @@ class DatabaseHelper {
 
   DatabaseHelper._init();
 
-  /// Lazily opens the shared database instance for the app.
   Future<Database> get database async {
     if (_database != null) return _database!;
     _database = await _initDB('app_database.db');
     return _database!;
   }
 
-  /// Opens the database file at [filePath], creating it if needed.
   Future<Database> _initDB(String filePath) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, filePath);
-
     return await openDatabase(path, version: 1, onCreate: _createDB);
   }
 
-  /// Sets up all tables and seed data when the database is first created.
   Future _createDB(Database db, int version) async {
     await db.execute('''
       CREATE TABLE users (
@@ -40,12 +36,12 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER,
         contents TEXT NOT NULL,
+        date_target TEXT, -- Column for storing the scheduled date (YYYY-MM-DD)
         created_at TEXT,
         FOREIGN KEY (user_id) REFERENCES users (id)
       )
     ''');
 
-    // Platforms table
     await db.execute('''
       CREATE TABLE platforms (
         id VARCHAR(100) PRIMARY KEY,
@@ -54,7 +50,6 @@ class DatabaseHelper {
       )
     ''');
 
-    // Models table
     await db.execute('''
       CREATE TABLE models (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,7 +62,6 @@ class DatabaseHelper {
       )
     ''');
 
-    // User API keys table
     await db.execute('''
       CREATE TABLE user_api_keys (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,7 +75,6 @@ class DatabaseHelper {
       )
     ''');
 
-    // --- Insert default data for testing ---
     String now = DateTime.now().toIso8601String();
     await db.insert('platforms', {'id': 'deepseek', 'name_display': 'DeepSeek', 'created_at': now});
     await db.insert('platforms', {'id': 'openai', 'name_display': 'OpenAI', 'created_at': now});
