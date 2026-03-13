@@ -37,6 +37,24 @@ class AiTools {
     {
       "type": "function",
       "function": {
+        "name": "get_memos_for_dates",
+        "description": "Fetches memos written on the exact dates provided. Use this for questions that mention multiple specific days in a single request.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dates": {
+              "type": "array",
+              "items": {"type": "string", "description": "A date in YYYY-MM-DD format."},
+              "description": "The set of exact dates to fetch memos for."
+            }
+          },
+          "required": ["dates"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
         "name": "get_all_memos",
         "description": "Fetches ALL memos and schedules the user has ever written. Use this ONLY when the user explicitly asks for 'all my memos' or 'everything I wrote'.",
         "parameters": {
@@ -57,6 +75,9 @@ class AiTools {
         return await _getUserSchedule(userId: userId, startDate: args['start_date'] ?? '', endDate: args['end_date'] ?? '');
       } else if (functionName == 'get_written_memos') {
         return await _getWrittenMemos(userId: userId, startDate: args['start_date'] ?? '', endDate: args['end_date'] ?? '');
+      } else if (functionName == 'get_memos_for_dates') {
+        final List<dynamic> dates = args['dates'] ?? [];
+        return await _getMemosForDates(userId: userId, dates: dates.cast<String>());
       } else if (functionName == 'get_all_memos') {
         return await _getAllMemos(userId: userId);
       }
@@ -126,6 +147,27 @@ class AiTools {
       String createdDate = (row['created_at'] as String).substring(0, 10);
       String targetDate = row['date_target'] ?? 'None';
       buffer.writeln("[Written: $createdDate | Target: $targetDate] ${row['contents']}");
+    }
+    return buffer.toString();
+  }
+
+  static Future<String> _getMemosForDates({required int userId, required List<String> dates}) async {
+    if (dates.isEmpty) return "empty (No dates provided)";
+    final db = await DatabaseHelper.instance.database;
+    final placeholders = List.filled(dates.length, '?').join(', ');
+    final List<Map<String, dynamic>> results = await db.query(
+      'memos',
+      where: 'user_id = ? AND substr(created_at, 1, 10) IN ($placeholders)',
+      whereArgs: [userId, ...dates],
+      orderBy: 'created_at ASC',
+    );
+
+    if (results.isEmpty) return "empty (No memos found for the requested dates)";
+
+    StringBuffer buffer = StringBuffer();
+    for (var row in results) {
+      String createdDate = (row['created_at'] as String).substring(0, 10);
+      buffer.writeln("[Written On: $createdDate] Memo: ${row['contents']}");
     }
     return buffer.toString();
   }
