@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../models/memo.dart';
 import '../database_helper.dart';
+import '../ai_tools.dart';
 import 'login_screen.dart';
 
 class AiScreen extends StatefulWidget {
@@ -66,32 +67,6 @@ class _AiScreenState extends State<AiScreen> {
     }
   }
 
-  String _formatMemosForAI() {
-    Map<String, List<Memo>> groupedMemos = {};
-    for (var m in widget.selectedMemos) {
-      String date = (m.createdAt != null && m.createdAt!.length >= 10)
-          ? m.createdAt!.substring(0, 10)
-          : 'Unknown Date';
-
-      if (!groupedMemos.containsKey(date)) {
-        groupedMemos[date] = [];
-      }
-      groupedMemos[date]!.add(m);
-    }
-
-    StringBuffer contextBuffer = StringBuffer();
-    groupedMemos.forEach((date, memos) {
-      contextBuffer.writeln(date);
-      for (int i = 0; i < memos.length; i++) {
-        contextBuffer.writeln("memo ${i + 1}");
-        contextBuffer.writeln(memos[i].contents);
-        contextBuffer.writeln();
-      }
-    });
-
-    return contextBuffer.toString().trim();
-  }
-
   Future<void> _askAI() async {
     if (_promptController.text.trim().isEmpty || _selectedPlatformId == null || _selectedModel == null) return;
 
@@ -109,19 +84,37 @@ class _AiScreenState extends State<AiScreen> {
 
     if (apiKeys.isEmpty) {
       setState(() {
-        _aiResponse = "Error: No API Key found for this platform. Please add it in your settings.";
+        _aiResponse = "Error: No API Key found for this platform. Please set it in Settings.";
         _isLoading = false;
       });
       return;
     }
 
     String apiKey = apiKeys.first['token_hash'] as String;
-    String contextData = _formatMemosForAI();
+    String today = DateTime.now().toIso8601String().substring(0, 10);
     String question = _promptController.text;
     String endpoint = _getApiEndpoint(_selectedPlatformId!);
 
+    // Update the system prompt so it covers every available tool
+    List<Map<String, dynamic>> messages = [
+      {
+        "role": "system",
+        "content": """You are a smart personal assistant. Today's date is $today. 
+        Use the appropriate tools to fetch the user's data:
+        1. Use 'get_user_schedule' for future plans, appointments, or event dates.
+        2. Use 'get_written_memos' for asking what was written/noted down on a specific date in the past.
+        3. Use 'get_all_memos' only if they ask for their entire history.
+        Answer based ONLY on the tool's results."""
+      },
+      {
+        "role": "user",
+        "content": question
+      }
+    ];
+
     try {
-      final response = await http.post(
+      // Round 1: send the question along with all available tools
+      var response = await http.post(
         Uri.parse(endpoint),
         headers: {
           'Content-Type': 'application/json',
@@ -129,36 +122,76 @@ class _AiScreenState extends State<AiScreen> {
         },
         body: jsonEncode({
           "model": _selectedModel,
-          "messages": [
-            {
-              "role": "system",
-              "content": "You are a helpful assistant analyzing personal memos. Here is the context from the user's memos:\n$contextData"
-            },
-            {
-              "role": "user",
-              "content": question
-            }
-          ]
+          "messages": messages,
+          "tools": AiTools.availableTools,
+          "tool_choice": "auto"
         }),
       );
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(response.bodyBytes));
-        setState(() {
-          _aiResponse = data['choices'][0]['message']['content'];
-        });
+      if (response.statusCode != 200) {
+        setState(() => _aiResponse = "API Error ${response.statusCode}: ${response.body}");
+        return;
+      }
+
+      var data = jsonDecode(utf8.decode(response.bodyBytes));
+      var assistantMessage = data['choices'][0]['message'];
+
+      // Check for any tool calls that were returned
+      if (assistantMessage['tool_calls'] != null) {
+        setState(() => _aiResponse = "Searching your records...");
+        messages.add(assistantMessage);
+
+        for (var toolCall in assistantMessage['tool_calls']) {
+          String funcName = toolCall['function']['name'];
+          String funcArgs = toolCall['function']['arguments'];
+
+          // Execute the corresponding helper functions in ai_tools.dart
+          String toolResult = await AiTools.executeToolCall(widget.currentUserId, funcName, funcArgs);
+
+          messages.add({
+            "role": "tool",
+            "tool_call_id": toolCall['id'],
+            "name": funcName,
+            "content": toolResult
+          });
+        }
+
+        // Round 2: send the tool outputs back for the AI to summarize
+        response = await http.post(
+          Uri.parse(endpoint),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $apiKey',
+          },
+          body: jsonEncode({
+            "model": _selectedModel,
+            "messages": messages,
+          }),
+        );
+
+        if (response.statusCode == 200) {
+          data = jsonDecode(utf8.decode(response.bodyBytes));
+          setState(() {
+            _aiResponse = data['choices'][0]['message']['content'];
+          });
+        } else {
+          setState(() => _aiResponse = "API Error on Tool Return: ${response.statusCode}");
+        }
+
       } else {
         setState(() {
-          _aiResponse = "Error ${response.statusCode}: ${response.body}";
+          _aiResponse = assistantMessage['content'] ?? "No response content.";
         });
       }
+
     } catch (e) {
       setState(() {
-        _aiResponse = "Failed to connect: $e";
+        _aiResponse = "Connection Failed: $e";
       });
     } finally {
       setState(() {
         _isLoading = false;
+        _promptController.clear();
       });
     }
   }
@@ -167,7 +200,7 @@ class _AiScreenState extends State<AiScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Talk with AI'),
+        title: const Text('AI Assistant (Function Calling)'),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
@@ -214,38 +247,44 @@ class _AiScreenState extends State<AiScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            Text('Selected Context: ${widget.selectedMemos.length} memos', style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 15),
             TextField(
               controller: _promptController,
-              decoration: const InputDecoration(labelText: 'Ask AI (e.g., Summarize my notes)'),
+              decoration: const InputDecoration(
+                labelText: 'Ask AI...',
+                hintText: 'e.g., What did I write today?',
+              ),
             ),
             const SizedBox(height: 10),
             ElevatedButton(
               onPressed: _isLoading ? null : _askAI,
-              child: _isLoading ? const CircularProgressIndicator() : const Text('Ask'),
+              style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 45)),
+              child: _isLoading ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Send Question'),
             ),
-            const Divider(),
-
-            // สร้างกล่องสำหรับใส่ข้อความตอบกลับของ AI ให้มี ScrollBar
+            const Divider(height: 30),
             Expanded(
               child: Container(
-                margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.grey[100],
-                  border: Border.all(color: Colors.grey.shade400),
-                  borderRadius: BorderRadius.circular(8),
+                  color: Colors.blueGrey[50],
+                  border: Border.all(color: Colors.blueGrey.shade200),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: SingleChildScrollView(
-                  child: SelectableText(_aiResponse),
+                child: Scrollbar(
+                  thumbVisibility: true,
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      _aiResponse.isEmpty ? "AI response will appear here..." : _aiResponse,
+                      style: const TextStyle(fontSize: 15, height: 1.4),
+                    ),
+                  ),
                 ),
               ),
             ),
-
-            ElevatedButton(
+            const SizedBox(height: 10),
+            OutlinedButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Back to Dashboard'),
+              child: const Text('Return to Dashboard'),
             )
           ],
         ),

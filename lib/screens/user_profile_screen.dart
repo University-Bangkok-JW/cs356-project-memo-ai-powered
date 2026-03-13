@@ -76,12 +76,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 Navigator.push(
                     context,
                     MaterialPageRoute(
-                      // แก้ไขตรงนี้: ส่ง currentUserId ไปให้ UserProfileSettingScreen
-                      // และลบ const ออก
+                      // Pass currentUserId to UserProfileSettingScreen
+                      // and remove the const modifier
                         builder: (_) => UserProfileSettingScreen(currentUserId: widget.currentUserId)
                     )
                 ).then((_) {
-                  // โหลดข้อมูลใหม่เผื่อมีการเปลี่ยนชื่อ/อีเมล
+                  // Reload data in case the name/email changed
                   setState(() {
                     _isLoading = true;
                   });
