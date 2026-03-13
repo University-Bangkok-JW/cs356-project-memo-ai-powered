@@ -103,7 +103,8 @@ class _AiScreenState extends State<AiScreen> {
         Use the appropriate tools to fetch the user's data:
         1. Use 'get_user_schedule' for future plans, appointments, or event dates.
         2. Use 'get_written_memos' for asking what was written/noted down on a specific date in the past.
-        3. Use 'get_all_memos' only if they ask for their entire history.
+        3. Use 'get_memos_for_dates' when the user references several exact days in a single request (e.g., 'What did I write on January 1st and 2nd?').
+        4. Use 'get_all_memos' only if they ask for their entire history.
         Answer based ONLY on the tool's results."""
       },
       {
