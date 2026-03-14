@@ -219,7 +219,7 @@ class _AiScreenState extends State<AiScreen> {
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     decoration: const InputDecoration(labelText: 'Platform'),
-                    value: _selectedPlatformId,
+                    initialValue: _selectedPlatformId,
                     items: _platforms.map((p) => DropdownMenuItem(
                       value: p['id'] as String,
                       child: Text(p['name_display'] as String),
@@ -236,7 +236,7 @@ class _AiScreenState extends State<AiScreen> {
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     decoration: const InputDecoration(labelText: 'Model'),
-                    value: _selectedModel,
+                    initialValue: _selectedModel,
                     items: _models.map((m) => DropdownMenuItem(
                       value: m['model'] as String,
                       child: Text(m['model'] as String),
