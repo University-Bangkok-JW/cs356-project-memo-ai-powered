@@ -15,27 +15,84 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  final ScrollController _scrollController = ScrollController();
+  static const int _pageSize = 10;
   List<Memo> _memos = [];
-  List<Memo> _selectedMemos = [];
+  int _currentPage = 0;
+  bool _isLoading = false;
+  bool _hasMoreMemos = true;
 
   @override
   void initState() {
     super.initState();
-    _loadMemos();
+    _scrollController.addListener(_onScroll);
+    _loadMemos(reset: true);
   }
 
-  Future<void> _loadMemos() async {
-    final db = await DatabaseHelper.instance.database;
-    final maps = await db.query('memos', where: 'user_id = ?', whereArgs: [widget.currentUserId]);
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadMemos({bool reset = false}) async {
+    if (_isLoading) return;
+    if (reset) {
+      _currentPage = 0;
+      _hasMoreMemos = true;
+    }
+    if (!_hasMoreMemos) return;
 
     setState(() {
-      _memos = maps.map((m) => Memo(
+      _isLoading = true;
+    });
+
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final offset = _currentPage * _pageSize;
+      final maps = await db.query(
+        'memos',
+        where: 'user_id = ?',
+        whereArgs: [widget.currentUserId],
+        orderBy: 'created_at DESC',
+        limit: _pageSize,
+        offset: offset,
+      );
+
+      final fetched = maps.map((m) => Memo(
         id: m['id'] as int,
         userId: m['user_id'] as int,
         contents: m['contents'] as String,
         createdAt: m['created_at'] as String?,
       )).toList();
-    });
+
+      if (!mounted) return;
+
+      setState(() {
+        if (reset) {
+          _memos = fetched;
+        } else {
+          _memos.addAll(fetched);
+        }
+        _hasMoreMemos = fetched.length == _pageSize;
+        _currentPage += 1;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients || _isLoading || !_hasMoreMemos) return;
+    final threshold = 200.0;
+    if (_scrollController.position.extentAfter < threshold) {
+      _loadMemos();
+    }
   }
 
   @override
@@ -54,27 +111,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
           )
         ],
       ),
-      body: _memos.isEmpty
+      body: _memos.isEmpty && !_isLoading
           ? const Center(child: Text("No memos yet. Add one!"))
           : ListView.builder(
-        itemCount: _memos.length,
+        controller: _scrollController,
+        itemCount: _memos.length + (_hasMoreMemos ? 1 : 0),
         itemBuilder: (context, index) {
-          final memo = _memos[index];
-          final isSelected = _selectedMemos.any((m) => m.id == memo.id);
+          if (index == _memos.length) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16.0),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
 
-          return CheckboxListTile(
+          final memo = _memos[index];
+
+          return ListTile(
             title: Text(memo.contents),
             subtitle: Text(memo.createdAt ?? ''),
-            value: isSelected,
-            onChanged: (bool? value) {
-              setState(() {
-                if (value == true) {
-                  _selectedMemos.add(memo);
-                } else {
-                  _selectedMemos.removeWhere((m) => m.id == memo.id);
-                }
-              });
-            },
+            trailing: IconButton(
+              icon: const Icon(Icons.smart_toy_outlined),
+              tooltip: 'Ask AI about this memo',
+              onPressed: () {
+                Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => AiScreen(
+                    selectedMemos: [memo],
+                    currentUserId: widget.currentUserId,
+                  ),
+                ));
+              },
+            ),
           );
         },
       ),
@@ -86,7 +152,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             onPressed: () {
               Navigator.push(context, MaterialPageRoute(
                   builder: (_) => AiScreen(
-                      selectedMemos: _selectedMemos,
+                      selectedMemos: [],
                       currentUserId: widget.currentUserId
                   )
               ));
@@ -102,7 +168,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   MaterialPageRoute(builder: (_) => memo_page.MemoScreen(currentUserId: widget.currentUserId))
               );
               if (result == true) {
-                _loadMemos();
+                _loadMemos(reset: true);
               }
             },
             child: const Icon(Icons.add),

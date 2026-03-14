@@ -201,7 +201,7 @@ class _AiScreenState extends State<AiScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AI Assistant (Function Calling)'),
+        title: const Text('AI Assistant'),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
@@ -219,7 +219,7 @@ class _AiScreenState extends State<AiScreen> {
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     decoration: const InputDecoration(labelText: 'Platform'),
-                    value: _selectedPlatformId,
+                    initialValue: _selectedPlatformId,
                     items: _platforms.map((p) => DropdownMenuItem(
                       value: p['id'] as String,
                       child: Text(p['name_display'] as String),
@@ -236,7 +236,7 @@ class _AiScreenState extends State<AiScreen> {
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     decoration: const InputDecoration(labelText: 'Model'),
-                    value: _selectedModel,
+                    initialValue: _selectedModel,
                     items: _models.map((m) => DropdownMenuItem(
                       value: m['model'] as String,
                       child: Text(m['model'] as String),
@@ -252,7 +252,7 @@ class _AiScreenState extends State<AiScreen> {
             TextField(
               controller: _promptController,
               decoration: const InputDecoration(
-                labelText: 'Ask AI...',
+                labelText: 'Your prompt',
                 hintText: 'e.g., What did I write today?',
               ),
             ),
@@ -260,7 +260,7 @@ class _AiScreenState extends State<AiScreen> {
             ElevatedButton(
               onPressed: _isLoading ? null : _askAI,
               style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 45)),
-              child: _isLoading ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Send Question'),
+              child: _isLoading ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Ask AI'),
             ),
             const Divider(height: 30),
             Expanded(
