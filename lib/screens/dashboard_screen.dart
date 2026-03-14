@@ -16,7 +16,6 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   List<Memo> _memos = [];
-  List<Memo> _selectedMemos = [];
 
   @override
   void initState() {
@@ -60,21 +59,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
         itemCount: _memos.length,
         itemBuilder: (context, index) {
           final memo = _memos[index];
-          final isSelected = _selectedMemos.any((m) => m.id == memo.id);
 
-          return CheckboxListTile(
+          return ListTile(
             title: Text(memo.contents),
             subtitle: Text(memo.createdAt ?? ''),
-            value: isSelected,
-            onChanged: (bool? value) {
-              setState(() {
-                if (value == true) {
-                  _selectedMemos.add(memo);
-                } else {
-                  _selectedMemos.removeWhere((m) => m.id == memo.id);
-                }
-              });
-            },
+            trailing: IconButton(
+              icon: const Icon(Icons.smart_toy_outlined),
+              tooltip: 'Ask AI about this memo',
+              onPressed: () {
+                Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => AiScreen(
+                    selectedMemos: [memo],
+                    currentUserId: widget.currentUserId,
+                  ),
+                ));
+              },
+            ),
           );
         },
       ),
@@ -86,7 +86,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             onPressed: () {
               Navigator.push(context, MaterialPageRoute(
                   builder: (_) => AiScreen(
-                      selectedMemos: _selectedMemos,
+                      selectedMemos: [],
                       currentUserId: widget.currentUserId
                   )
               ));
