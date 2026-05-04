@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import '../database_helper.dart';
 import 'login_screen.dart';
 
@@ -17,11 +19,9 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
 
   String _existingName = '';
   String _existingEmail = '';
-
   List<Map<String, dynamic>> _platforms = [];
   final Map<String, TextEditingController> _apiKeyControllers = {};
   final Map<String, bool> _isKeyEditable = {};
-
   bool _isLoading = true;
 
   @override
@@ -32,8 +32,8 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
 
   Future<void> _loadData() async {
     final db = await DatabaseHelper.instance.database;
-
     final userMaps = await db.query('users', where: 'id = ?', whereArgs: [widget.currentUserId]);
+
     if (userMaps.isNotEmpty) {
       _existingName = userMaps.first['name_display'] as String;
       _existingEmail = userMaps.first['email'] as String;
@@ -50,7 +50,6 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
     for (var p in platforms) {
       String pId = p['id'] as String;
       bool hasKey = existingKeys.containsKey(pId);
-
       _apiKeyControllers[pId] = TextEditingController(
           text: hasKey ? '*' * 30 : ''
       );
@@ -79,9 +78,24 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              onConfirm();
+            onPressed: () async {
+              // Hash input password to compare with database
+              var bytes = utf8.encode(_passwordController.text);
+              var digest = sha256.convert(bytes).toString();
+
+              final db = await DatabaseHelper.instance.database;
+              final result = await db.query('users', where: 'id = ? AND pwd_hash = ?', whereArgs: [widget.currentUserId, digest]);
+
+              if (!context.mounted) return; // Guard against unmounted context
+
+              if (result.isNotEmpty) {
+                Navigator.pop(context); // Close dialog on success
+                onConfirm(); // Execute save function
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Incorrect Password!'), backgroundColor: Colors.red)
+                );
+              }
             },
             child: const Text('Confirm'),
           )
@@ -94,18 +108,15 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
     final db = await DatabaseHelper.instance.database;
     String now = DateTime.now().toIso8601String();
 
-    // Force lowercase input for consistent uniqueness checks
     String finalName = _nameController.text.trim().isNotEmpty ? _nameController.text.trim().toLowerCase() : _existingName;
     String finalEmail = _emailController.text.trim().isNotEmpty ? _emailController.text.trim().toLowerCase() : _existingEmail;
 
-    // Check whether the new name or email would collide with another user
     if (_nameController.text.trim().isNotEmpty || _emailController.text.trim().isNotEmpty) {
       final checkUser = await db.query(
         'users',
         where: '(email = ? OR name_display = ?) AND id != ?',
         whereArgs: [finalEmail, finalName, widget.currentUserId],
       );
-
       if (checkUser.isNotEmpty) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -142,7 +153,6 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
       if (_isKeyEditable[pId] == true) {
         String newKey = _apiKeyControllers[pId]!.text.trim();
         if (newKey.isNotEmpty && newKey != '*' * 30) {
-
           final existing = await db.query('user_api_keys', where: 'user_id = ? AND platform_id = ?', whereArgs: [widget.currentUserId, pId]);
 
           if (existing.isEmpty) {
@@ -221,12 +231,9 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
                 child: const Text('Save Personal Info'),
               ),
             ),
-
             const Divider(height: 40, thickness: 2),
-
             const Text('API Keys', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
-
             ..._platforms.map((p) {
               String pId = p['id'] as String;
               String pName = p['name_display'] as String;
@@ -263,7 +270,6 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
                 ),
               );
             }),
-
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerRight,

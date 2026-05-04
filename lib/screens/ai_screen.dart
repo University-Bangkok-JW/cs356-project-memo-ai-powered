@@ -23,7 +23,6 @@ class _AiScreenState extends State<AiScreen> {
 
   List<Map<String, dynamic>> _platforms = [];
   List<Map<String, dynamic>> _models = [];
-
   String? _selectedPlatformId;
   String? _selectedModel;
 
@@ -36,6 +35,10 @@ class _AiScreenState extends State<AiScreen> {
   Future<void> _loadPlatforms() async {
     final db = await DatabaseHelper.instance.database;
     final platforms = await db.query('platforms');
+
+    // Ensure widget is still mounted before setting state
+    if (!mounted) return;
+
     setState(() {
       _platforms = platforms;
       if (_platforms.isNotEmpty) {
@@ -48,6 +51,9 @@ class _AiScreenState extends State<AiScreen> {
   Future<void> _loadModels(String platformId) async {
     final db = await DatabaseHelper.instance.database;
     final models = await db.query('models', where: 'platform_id = ? AND is_available = 1', whereArgs: [platformId]);
+
+    if (!mounted) return;
+
     setState(() {
       _models = models;
       if (_models.isNotEmpty) {
@@ -83,10 +89,12 @@ class _AiScreenState extends State<AiScreen> {
     );
 
     if (apiKeys.isEmpty) {
-      setState(() {
-        _aiResponse = "Error: No API Key found for this platform. Please set it in Settings.";
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _aiResponse = "Error: No API Key found for this platform. Please set it in Settings.";
+          _isLoading = false;
+        });
+      }
       return;
     }
 
@@ -95,12 +103,11 @@ class _AiScreenState extends State<AiScreen> {
     String question = _promptController.text;
     String endpoint = _getApiEndpoint(_selectedPlatformId!);
 
-    // Update the system prompt so it covers every available tool
     List<Map<String, dynamic>> messages = [
       {
         "role": "system",
         "content": """You are a smart personal assistant. Today's date is $today. 
-        Use the appropriate tools to fetch the user's data:
+         Use the appropriate tools to fetch the user's data:
         1. Use 'get_user_schedule' for future plans, appointments, or event dates.
         2. Use 'get_written_memos' for asking what was written/noted down on a specific date in the past.
         3. Use 'get_memos_for_dates' when the user references several exact days in a single request (e.g., 'What did I write on January 1st and 2nd?').
@@ -114,7 +121,6 @@ class _AiScreenState extends State<AiScreen> {
     ];
 
     try {
-      // Round 1: send the question along with all available tools
       var response = await http.post(
         Uri.parse(endpoint),
         headers: {
@@ -130,23 +136,22 @@ class _AiScreenState extends State<AiScreen> {
       );
 
       if (response.statusCode != 200) {
-        setState(() => _aiResponse = "API Error ${response.statusCode}: ${response.body}");
+        if (mounted) setState(() => _aiResponse = "API Error ${response.statusCode}: ${response.body}");
         return;
       }
 
       var data = jsonDecode(utf8.decode(response.bodyBytes));
       var assistantMessage = data['choices'][0]['message'];
 
-      // Check for any tool calls that were returned
       if (assistantMessage['tool_calls'] != null) {
-        setState(() => _aiResponse = "Searching your records...");
+        if (mounted) setState(() => _aiResponse = "Searching your records...");
+
         messages.add(assistantMessage);
 
         for (var toolCall in assistantMessage['tool_calls']) {
           String funcName = toolCall['function']['name'];
           String funcArgs = toolCall['function']['arguments'];
 
-          // Execute the corresponding helper functions in ai_tools.dart
           String toolResult = await AiTools.executeToolCall(widget.currentUserId, funcName, funcArgs);
 
           messages.add({
@@ -157,7 +162,6 @@ class _AiScreenState extends State<AiScreen> {
           });
         }
 
-        // Round 2: send the tool outputs back for the AI to summarize
         response = await http.post(
           Uri.parse(endpoint),
           headers: {
@@ -172,28 +176,34 @@ class _AiScreenState extends State<AiScreen> {
 
         if (response.statusCode == 200) {
           data = jsonDecode(utf8.decode(response.bodyBytes));
-          setState(() {
-            _aiResponse = data['choices'][0]['message']['content'];
-          });
+          if (mounted) {
+            setState(() {
+              _aiResponse = data['choices'][0]['message']['content'];
+            });
+          }
         } else {
-          setState(() => _aiResponse = "API Error on Tool Return: ${response.statusCode}");
+          if (mounted) setState(() => _aiResponse = "API Error on Tool Return: ${response.statusCode}");
         }
-
       } else {
+        if (mounted) {
+          setState(() {
+            _aiResponse = assistantMessage['content'] ?? "No response content.";
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
         setState(() {
-          _aiResponse = assistantMessage['content'] ?? "No response content.";
+          _aiResponse = "Connection Failed: $e";
         });
       }
-
-    } catch (e) {
-      setState(() {
-        _aiResponse = "Connection Failed: $e";
-      });
     } finally {
-      setState(() {
-        _isLoading = false;
-        _promptController.clear();
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _promptController.clear();
+        });
+      }
     }
   }
 

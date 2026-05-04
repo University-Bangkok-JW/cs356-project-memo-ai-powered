@@ -28,10 +28,12 @@ class _MemoScreenState extends State<MemoScreen> {
     if (_contentController.text.trim().isEmpty) return;
 
     final db = await DatabaseHelper.instance.database;
+
     final newMemo = Memo(
       userId: widget.currentUserId,
       contents: _contentController.text.trim(),
-      dateTarget: _selectedDate?.toIso8601String().substring(0, 10), // Record date in YYYY-MM-DD format
+      // Check if _selectedDate is not null before applying substring
+      dateTarget: _selectedDate != null ? _selectedDate!.toIso8601String().substring(0, 10) : null,
       createdAt: DateTime.now().toIso8601String(),
     );
 

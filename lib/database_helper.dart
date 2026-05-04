@@ -36,7 +36,7 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER,
         contents TEXT NOT NULL,
-        date_target TEXT, -- Column for storing the scheduled date (YYYY-MM-DD)
+        date_target TEXT, 
         created_at TEXT,
         FOREIGN KEY (user_id) REFERENCES users (id)
       )

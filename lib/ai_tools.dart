@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'database_helper.dart';
 
 class AiTools {
-  // 1. Define the structure of the three tools so the AI can recognize them
   static final List<Map<String, dynamic>> availableTools = [
     {
       "type": "function",
@@ -66,11 +65,9 @@ class AiTools {
     }
   ];
 
-  // 2. Dispatcher routes AI-selected tool calls to the matching implementation
   static Future<String> executeToolCall(int userId, String functionName, String argumentsJson) async {
     try {
       final Map<String, dynamic> args = argumentsJson.isNotEmpty ? jsonDecode(argumentsJson) : {};
-
       if (functionName == 'get_user_schedule') {
         return await _getUserSchedule(userId: userId, startDate: args['start_date'] ?? '', endDate: args['end_date'] ?? '');
       } else if (functionName == 'get_written_memos') {
@@ -81,15 +78,12 @@ class AiTools {
       } else if (functionName == 'get_all_memos') {
         return await _getAllMemos(userId: userId);
       }
-
       return jsonEncode({"error": "Unknown function $functionName"});
-
     } catch (e) {
       return jsonEncode({"error": "Failed to execute function: $e"});
     }
   }
 
-  // 3.1: Retrieve memos based on the targeted event date (Target Date)
   static Future<String> _getUserSchedule({required int userId, required String startDate, required String endDate}) async {
     final db = await DatabaseHelper.instance.database;
     final List<Map<String, dynamic>> results = await db.query(
@@ -98,9 +92,7 @@ class AiTools {
       whereArgs: [userId, startDate, endDate],
       orderBy: 'date_target ASC',
     );
-
     if (results.isEmpty) return "empty (No schedules found)";
-
     StringBuffer buffer = StringBuffer();
     for (var row in results) {
       buffer.writeln("[Target Date: ${row['date_target']}] Schedule: ${row['contents']}");
@@ -108,19 +100,15 @@ class AiTools {
     return buffer.toString();
   }
 
-  // 3.2: Retrieve memos filtered by the date they were written (Created At)
   static Future<String> _getWrittenMemos({required int userId, required String startDate, required String endDate}) async {
     final db = await DatabaseHelper.instance.database;
-    // Use substr(created_at, 1, 10) to compare only the YYYY-MM-DD portion
     final List<Map<String, dynamic>> results = await db.query(
       'memos',
       where: 'user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?',
       whereArgs: [userId, startDate, endDate],
       orderBy: 'created_at ASC',
     );
-
     if (results.isEmpty) return "empty (No memos written on this date)";
-
     StringBuffer buffer = StringBuffer();
     for (var row in results) {
       String createdDate = (row['created_at'] as String).substring(0, 10);
@@ -129,19 +117,16 @@ class AiTools {
     return buffer.toString();
   }
 
-  // 3.3: Retrieve the user's entire memo history
   static Future<String> _getAllMemos({required int userId}) async {
     final db = await DatabaseHelper.instance.database;
     final List<Map<String, dynamic>> results = await db.query(
       'memos',
       where: 'user_id = ?',
       whereArgs: [userId],
-      orderBy: 'created_at DESC', // sort from newest to oldest
-      limit: 100, // cap at 100 entries to avoid token limits
+      orderBy: 'created_at DESC',
+      limit: 100,
     );
-
     if (results.isEmpty) return "empty (The database has no memos)";
-
     StringBuffer buffer = StringBuffer();
     for (var row in results) {
       String createdDate = (row['created_at'] as String).substring(0, 10);
@@ -161,9 +146,7 @@ class AiTools {
       whereArgs: [userId, ...dates],
       orderBy: 'created_at ASC',
     );
-
     if (results.isEmpty) return "empty (No memos found for the requested dates)";
-
     StringBuffer buffer = StringBuffer();
     for (var row in results) {
       String createdDate = (row['created_at'] as String).substring(0, 10);

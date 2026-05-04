@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import '../database_helper.dart';
 import 'register_screen.dart';
 import 'dashboard_screen.dart';
@@ -16,25 +18,24 @@ class _LoginScreenState extends State<LoginScreen> {
   String _password = '';
   bool _isLoading = false;
 
-  /// Authenticates the user by looking up the provided login ID/email and password.
   Future<void> _handleLogin() async {
     if (_formKey.currentState!.validate()) {
       _formKey.currentState!.save();
-
       setState(() {
         _isLoading = true;
       });
 
       final db = await DatabaseHelper.instance.database;
-
-      // Normalize the login ID to lowercase before searching the database.
       String searchId = _loginId.trim().toLowerCase();
 
-      // Search for a user by email or name_display with the matching password.
+      // Hash password before querying database
+      var bytes = utf8.encode(_password);
+      var hashedPwd = sha256.convert(bytes).toString();
+
       final result = await db.query(
         'users',
         where: '(email = ? OR name_display = ?) AND pwd_hash = ?',
-        whereArgs: [searchId, searchId, _password],
+        whereArgs: [searchId, searchId, hashedPwd],
       );
 
       setState(() {
@@ -63,7 +64,6 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   @override
-  /// Builds the login screen form.
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Login')),

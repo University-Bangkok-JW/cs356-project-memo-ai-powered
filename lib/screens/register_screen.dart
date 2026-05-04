@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import '../database_helper.dart';
 
-// Model class for Registration screen
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
@@ -17,22 +18,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String _email = '';
   bool _isLoading = false;
 
-  // Function to handle the registration process including sequence validation
   Future<void> _handleRegister() async {
     if (_formKey.currentState!.validate()) {
       _formKey.currentState!.save();
-
       setState(() {
         _isLoading = true;
       });
 
       final db = await DatabaseHelper.instance.database;
-
-      // Force the name and email to lowercase for consistent uniqueness checks.
       String lowerName = _name.trim().toLowerCase();
       String lowerEmail = _email.trim().toLowerCase();
 
-      // Step 1: Ensure the chosen Name/User ID is not already taken.
       final existingName = await db.query(
         'users',
         where: 'name_display = ?',
@@ -51,10 +47,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
           );
         }
-        return; // Stop execution immediately if the name is duplicated.
+        return;
       }
 
-      // Step 2: Then verify that the email address is unique.
       final existingEmail = await db.query(
         'users',
         where: 'email = ?',
@@ -73,15 +68,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
           );
         }
-        return; // Stop execution immediately if the email is duplicated.
+        return;
       }
 
       String now = DateTime.now().toIso8601String();
 
-      // Persist the new user record once all validation passes.
+      // Hash the password using SHA-256 for security
+      var bytes = utf8.encode(_pwdController.text);
+      var hashedPwd = sha256.convert(bytes).toString();
+
       await db.insert('users', {
         'name_display': lowerName,
-        'pwd_hash': _pwdController.text, // รหัสผ่านไม่บังคับพิมพ์เล็ก
+        'pwd_hash': hashedPwd,
         'email': lowerEmail,
         'created_at': now,
         'updated_at': now,
@@ -103,7 +101,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
-  /// Builds the registration screen layout.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
