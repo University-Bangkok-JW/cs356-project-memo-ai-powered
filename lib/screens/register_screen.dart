@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
+import 'dart:ui'; // Required for ImageFilter
 import 'package:crypto/crypto.dart';
 import '../database_helper.dart';
 
@@ -103,59 +104,98 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Register')),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            children: [
-              TextFormField(
-                decoration: const InputDecoration(labelText: 'Name / User ID (Must be unique)'),
-                validator: (value) => value!.isEmpty ? 'Name cannot be empty' : null,
-                onSaved: (val) => _name = val!,
-              ),
-              TextFormField(
-                decoration: const InputDecoration(labelText: 'Email'),
-                keyboardType: TextInputType.emailAddress,
-                validator: (value) {
-                  if (value!.isEmpty) return 'Email cannot be empty';
-                  if (!value.contains('@')) return 'Invalid email format';
-                  return null;
-                },
-                onSaved: (val) => _email = val!,
-              ),
-              TextFormField(
-                controller: _pwdController,
-                decoration: const InputDecoration(labelText: 'Password'),
-                obscureText: true,
-                validator: (value) => value!.isEmpty ? 'Password cannot be empty' : null,
-              ),
-              TextFormField(
-                decoration: const InputDecoration(labelText: 'Confirm Password'),
-                obscureText: true,
-                validator: (value) {
-                  if (value != _pwdController.text) return 'Passwords do not match';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 24),
-              _isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : ElevatedButton(
-                onPressed: _handleRegister,
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 50),
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Colors.white, Colors.grey.shade400],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: AppBar(
+          title: const Text('Register'),
+          flexibleSpace: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(color: Colors.white.withOpacity(0.1)),
+            ),
+          ),
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+                child: Container(
+                  padding: const EdgeInsets.all(24.0),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.3),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.5),
+                  ),
+                  child: Form(
+                    key: _formKey,
+                    child: ListView(
+                      children: [
+                        const Icon(Icons.person_add_alt_1, size: 64, color: Colors.black54),
+                        const SizedBox(height: 20),
+                        TextFormField(
+                          decoration: const InputDecoration(labelText: 'Name / User ID (Must be unique)'),
+                          validator: (value) => value!.isEmpty ? 'Name cannot be empty' : null,
+                          onSaved: (val) => _name = val!,
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          decoration: const InputDecoration(labelText: 'Email'),
+                          keyboardType: TextInputType.emailAddress,
+                          validator: (value) {
+                            if (value!.isEmpty) return 'Email cannot be empty';
+                            if (!value.contains('@')) return 'Invalid email format';
+                            return null;
+                          },
+                          onSaved: (val) => _email = val!,
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _pwdController,
+                          decoration: const InputDecoration(labelText: 'Password'),
+                          obscureText: true,
+                          validator: (value) => value!.isEmpty ? 'Password cannot be empty' : null,
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          decoration: const InputDecoration(labelText: 'Confirm Password'),
+                          obscureText: true,
+                          validator: (value) {
+                            if (value != _pwdController.text) return 'Passwords do not match';
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 24),
+                        _isLoading
+                            ? const Center(child: CircularProgressIndicator())
+                            : ElevatedButton(
+                          onPressed: _handleRegister,
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size(double.infinity, 50),
+                          ),
+                          child: const Text('Register', style: TextStyle(fontSize: 16)),
+                        ),
+                        const SizedBox(height: 16),
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Already have an account? Login'),
+                        )
+                      ],
+                    ),
+                  ),
                 ),
-                child: const Text('Register', style: TextStyle(fontSize: 16)),
               ),
-              const SizedBox(height: 16),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Already have an account? Login'),
-              )
-            ],
+            ),
           ),
         ),
       ),

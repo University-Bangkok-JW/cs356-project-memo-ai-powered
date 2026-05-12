@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'dart:ui'; // Required for ImageFilter
 import '../models/memo.dart';
 import '../database_helper.dart';
 import '../ai_tools.dart';
@@ -26,10 +27,7 @@ class _AiScreenState extends State<AiScreen> {
   String? _selectedPlatformId;
   String? _selectedModel;
 
-  // Stores the pre-loaded memos for the next 30 days
   String _upcomingMemosContext = '';
-
-  // Variables for AI-generated dynamic example prompts
   List<String> _dynamicPrompts = [];
   bool _isLoadingPrompts = false;
 
@@ -39,7 +37,6 @@ class _AiScreenState extends State<AiScreen> {
     _initializeData();
   }
 
-  // Load memos first, then load platforms and models so we have context ready for the AI prompt generator
   Future<void> _initializeData() async {
     await _loadUpcomingMemos();
     await _loadPlatforms();
@@ -50,7 +47,6 @@ class _AiScreenState extends State<AiScreen> {
     String today = DateTime.now().toIso8601String().substring(0, 10);
     String thirtyDaysLater = DateTime.now().add(const Duration(days: 30)).toIso8601String().substring(0, 10);
 
-    // Fetch only records that have a target date within the next 30 days
     final results = await db.query(
       'memos',
       where: 'user_id = ? AND date_target IS NOT NULL AND date_target BETWEEN ? AND ?',
@@ -94,7 +90,6 @@ class _AiScreenState extends State<AiScreen> {
       _models = models;
       if (_models.isNotEmpty) {
         _selectedModel = _models.first['model'] as String;
-        // After models are loaded and selected, generate dynamic prompts
         _fetchDynamicPrompts();
       } else {
         _selectedModel = null;
@@ -111,7 +106,6 @@ class _AiScreenState extends State<AiScreen> {
     }
   }
 
-  // Uses AI to generate clickable example prompts based on the user's data
   Future<void> _fetchDynamicPrompts() async {
     if (_selectedPlatformId == null || _selectedModel == null) return;
 
@@ -157,7 +151,6 @@ class _AiScreenState extends State<AiScreen> {
         var data = jsonDecode(utf8.decode(response.bodyBytes));
         String content = data['choices'][0]['message']['content'];
 
-        // Clean up markdown block if the AI accidentally adds it
         content = content.replaceAll(RegExp(r'```json|```'), '').trim();
 
         try {
@@ -280,7 +273,6 @@ class _AiScreenState extends State<AiScreen> {
           });
         }
 
-        // Second API call resolving the tool's response.
         response = await http.post(
           Uri.parse(endpoint),
           headers: {
@@ -329,140 +321,164 @@ class _AiScreenState extends State<AiScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('AI Assistant'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () => Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false),
-          )
-        ],
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Colors.white, Colors.grey.shade400],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: AppBar(
+          title: const Text('AI Assistant'),
+          flexibleSpace: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(color: Colors.white.withOpacity(0.1)),
+            ),
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.logout),
+              onPressed: () => Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false),
+            )
+          ],
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    decoration: const InputDecoration(labelText: 'Platform'),
-                    initialValue: _selectedPlatformId,
-                    items: _platforms.map((p) => DropdownMenuItem(
-                      value: p['id'] as String,
-                      child: Text(p['name_display'] as String),
-                    )).toList(),
-                    onChanged: (val) {
-                      if (val != null) {
-                        setState(() => _selectedPlatformId = val);
-                        _loadModels(val);
-                      }
-                    },
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        decoration: const InputDecoration(labelText: 'Platform'),
+                        initialValue: _selectedPlatformId,
+                        items: _platforms.map((p) => DropdownMenuItem(
+                          value: p['id'] as String,
+                          child: Text(p['name_display'] as String),
+                        )).toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => _selectedPlatformId = val);
+                            _loadModels(val);
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        decoration: const InputDecoration(labelText: 'Model'),
+                        initialValue: _selectedModel,
+                        items: _models.map((m) => DropdownMenuItem(
+                          value: m['model'] as String,
+                          child: Text(m['model'] as String),
+                        )).toList(),
+                        onChanged: (val) {
+                          setState(() {
+                            _selectedModel = val;
+                          });
+                          if (val != null) _fetchDynamicPrompts();
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 15),
+                TextField(
+                  controller: _promptController,
+                  decoration: const InputDecoration(
+                    labelText: 'Your prompt',
+                    hintText: 'e.g., What did I write today?',
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(height: 10),
+                ElevatedButton(
+                  onPressed: _isLoading ? null : () => _askAI(),
+                  style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 45)),
+                  child: _isLoading ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Ask AI'),
+                ),
+                const SizedBox(height: 20),
                 Expanded(
-                  child: DropdownButtonFormField<String>(
-                    decoration: const InputDecoration(labelText: 'Model'),
-                    initialValue: _selectedModel,
-                    items: _models.map((m) => DropdownMenuItem(
-                      value: m['model'] as String,
-                      child: Text(m['model'] as String),
-                    )).toList(),
-                    onChanged: (val) {
-                      setState(() {
-                        _selectedModel = val;
-                      });
-                      if (val != null) _fetchDynamicPrompts(); // Refresh prompts for new model
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 15),
-            TextField(
-              controller: _promptController,
-              decoration: const InputDecoration(
-                labelText: 'Your prompt',
-                hintText: 'e.g., What did I write today?',
-              ),
-            ),
-            const SizedBox(height: 10),
-            ElevatedButton(
-              onPressed: _isLoading ? null : () => _askAI(),
-              style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 45)),
-              child: _isLoading ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Ask AI'),
-            ),
-            const Divider(height: 30),
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.blueGrey[50],
-                  border: Border.all(color: Colors.blueGrey.shade200),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Scrollbar(
-                  thumbVisibility: true,
-                  child: SingleChildScrollView(
-                    child: _aiResponse.isEmpty
-                        ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          "AI response will appear here...",
-                          style: TextStyle(color: Colors.blueGrey, fontSize: 15, fontWeight: FontWeight.w500),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.3),
+                          border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.5),
+                          borderRadius: BorderRadius.circular(16),
                         ),
-                        if (_isLoadingPrompts)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 16.0),
-                            child: Row(
+                        child: Scrollbar(
+                          thumbVisibility: true,
+                          child: SingleChildScrollView(
+                            child: _aiResponse.isEmpty
+                                ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                                SizedBox(width: 10),
-                                Text("AI is generating example prompts...", style: TextStyle(color: Colors.grey)),
+                                const Text(
+                                  "AI response will appear here...",
+                                  style: TextStyle(color: Colors.black54, fontSize: 15, fontWeight: FontWeight.w500),
+                                ),
+                                if (_isLoadingPrompts)
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 16.0),
+                                    child: Row(
+                                      children: [
+                                        SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                                        SizedBox(width: 10),
+                                        Text("AI is generating example prompts...", style: TextStyle(color: Colors.black54)),
+                                      ],
+                                    ),
+                                  ),
+                                if (!_isLoadingPrompts && _dynamicPrompts.isNotEmpty) ...[
+                                  const SizedBox(height: 20),
+                                  const Text(
+                                    "Or try asking about your schedules:",
+                                    style: TextStyle(color: Colors.black87, fontSize: 14, fontWeight: FontWeight.bold),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8.0,
+                                    runSpacing: 8.0,
+                                    children: _dynamicPrompts.map((prompt) {
+                                      return ActionChip(
+                                        label: Text(prompt, style: const TextStyle(fontSize: 13)),
+                                        backgroundColor: Colors.white.withOpacity(0.5),
+                                        side: BorderSide(color: Colors.white.withOpacity(0.8)),
+                                        onPressed: () => _askAI(predefinedPrompt: prompt),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ]
                               ],
+                            )
+                                : SelectableText(
+                              _aiResponse,
+                              style: const TextStyle(fontSize: 15, height: 1.4, color: Colors.black87),
                             ),
                           ),
-                        if (!_isLoadingPrompts && _dynamicPrompts.isNotEmpty) ...[
-                          const SizedBox(height: 20),
-                          const Text(
-                            "Or try asking about your schedules:",
-                            style: TextStyle(color: Colors.blueGrey, fontSize: 14, fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8.0,
-                            runSpacing: 8.0,
-                            children: _dynamicPrompts.map((prompt) {
-                              return ActionChip(
-                                label: Text(prompt, style: const TextStyle(fontSize: 13)),
-                                backgroundColor: Colors.white,
-                                side: BorderSide(color: Colors.blueGrey.shade200),
-                                onPressed: () => _askAI(predefinedPrompt: prompt),
-                              );
-                            }).toList(),
-                          ),
-                        ]
-                      ],
-                    )
-                        : SelectableText(
-                      _aiResponse,
-                      style: const TextStyle(fontSize: 15, height: 1.4),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Return to Dashboard'),
+                )
+              ],
             ),
-            const SizedBox(height: 10),
-            OutlinedButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Return to Dashboard'),
-            )
-          ],
+          ),
         ),
       ),
     );

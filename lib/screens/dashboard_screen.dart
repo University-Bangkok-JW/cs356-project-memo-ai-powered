@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:ui'; // Required for ImageFilter
 import '../models/memo.dart';
 import '../database_helper.dart';
 import 'memo_screen.dart' as memo_page;
@@ -60,7 +61,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         offset: offset,
       );
 
-      // Fetch date_target as well to prevent data loss when editing
       final fetched = maps.map((m) => Memo(
         id: m['id'] as int,
         userId: m['user_id'] as int,
@@ -99,91 +99,124 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Dashboard'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.person),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => UserProfileScreen(currentUserId: widget.currentUserId))),
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () => Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false),
-          )
-        ],
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Colors.white, Colors.grey.shade400],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
       ),
-      body: _memos.isEmpty && !_isLoading
-          ? const Center(child: Text("No memos yet. Add one!"))
-          : ListView.builder(
-        controller: _scrollController,
-        itemCount: _memos.length + (_hasMoreMemos ? 1 : 0),
-        itemBuilder: (context, index) {
-          if (index == _memos.length) {
-            return const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16.0),
-              child: Center(child: CircularProgressIndicator()),
-            );
-          }
-
-          final memo = _memos[index];
-
-          return ListTile(
-            title: Text(
-              memo.contents,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: AppBar(
+          title: const Text('Dashboard'),
+          flexibleSpace: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(color: Colors.white.withOpacity(0.1)),
             ),
-            subtitle: Text(memo.createdAt ?? ''),
-            onTap: () async {
-              // Navigate to MemoScreen to read or edit the selected memo
-              final result = await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => memo_page.MemoScreen(
-                        currentUserId: widget.currentUserId,
-                        existingMemo: memo,
-                      )
-                  )
-              );
-              // Reload memos if there were any changes
-              if (result == true) {
-                _loadMemos(reset: true);
-              }
-            },
-          );
-        },
-      ),
-      floatingActionButton: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          FloatingActionButton(
-            heroTag: 'ai_btn',
-            onPressed: () {
-              Navigator.push(context, MaterialPageRoute(
-                  builder: (_) => AiScreen(
-                      selectedMemos: [],
-                      currentUserId: widget.currentUserId
-                  )
-              ));
-            },
-            child: const Icon(Icons.smart_toy),
           ),
-          const SizedBox(height: 10),
-          FloatingActionButton(
-            heroTag: 'add_btn',
-            onPressed: () async {
-              final result = await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => memo_page.MemoScreen(currentUserId: widget.currentUserId))
-              );
-              if (result == true) {
-                _loadMemos(reset: true);
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.person),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => UserProfileScreen(currentUserId: widget.currentUserId))),
+            ),
+            IconButton(
+              icon: const Icon(Icons.logout),
+              onPressed: () => Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false),
+            )
+          ],
+        ),
+        body: SafeArea(
+          child: _memos.isEmpty && !_isLoading
+              ? const Center(child: Text("No memos yet. Add one!", style: TextStyle(color: Colors.black87)))
+              : ListView.builder(
+            controller: _scrollController,
+            itemCount: _memos.length + (_hasMoreMemos ? 1 : 0),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            itemBuilder: (context, index) {
+              if (index == _memos.length) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16.0),
+                  child: Center(child: CircularProgressIndicator()),
+                );
               }
+
+              final memo = _memos[index];
+
+              return Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.3),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.5),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                    child: ListTile(
+                      title: Text(
+                        memo.contents,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(memo.createdAt ?? '', style: const TextStyle(color: Colors.black54)),
+                      trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.black54),
+                      onTap: () async {
+                        final result = await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => memo_page.MemoScreen(
+                                  currentUserId: widget.currentUserId,
+                                  existingMemo: memo,
+                                )
+                            )
+                        );
+                        if (result == true) {
+                          _loadMemos(reset: true);
+                        }
+                      },
+                    ),
+                  ),
+                ),
+              );
             },
-            child: const Icon(Icons.add),
           ),
-        ],
+        ),
+        floatingActionButton: Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            FloatingActionButton(
+              heroTag: 'ai_btn',
+              onPressed: () {
+                Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => AiScreen(
+                        selectedMemos: const [],
+                        currentUserId: widget.currentUserId
+                    )
+                ));
+              },
+              child: const Icon(Icons.smart_toy),
+            ),
+            const SizedBox(height: 10),
+            FloatingActionButton(
+              heroTag: 'add_btn',
+              onPressed: () async {
+                final result = await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => memo_page.MemoScreen(currentUserId: widget.currentUserId))
+                );
+                if (result == true) {
+                  _loadMemos(reset: true);
+                }
+              },
+              child: const Icon(Icons.add),
+            ),
+          ],
+        ),
       ),
     );
   }
