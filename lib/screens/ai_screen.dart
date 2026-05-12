@@ -141,7 +141,8 @@ class _AiScreenState extends State<AiScreen> {
       }
 
       var data = jsonDecode(utf8.decode(response.bodyBytes));
-      var assistantMessage = data['choices'][0]['message'];
+      // Fix: Cast to Map<String, dynamic> to match messages list type.
+      Map<String, dynamic> assistantMessage = data['choices'][0]['message'] as Map<String, dynamic>;
 
       if (assistantMessage['tool_calls'] != null) {
         if (mounted) setState(() => _aiResponse = "Searching your records...");
@@ -149,8 +150,9 @@ class _AiScreenState extends State<AiScreen> {
         messages.add(assistantMessage);
 
         for (var toolCall in assistantMessage['tool_calls']) {
-          String funcName = toolCall['function']['name'];
-          String funcArgs = toolCall['function']['arguments'];
+          String funcName = toolCall['function']['name'] as String;
+          // Fix: Prevent null values from crashing the execution.
+          String funcArgs = toolCall['function']['arguments'] ?? '{}';
 
           String toolResult = await AiTools.executeToolCall(widget.currentUserId, funcName, funcArgs);
 
@@ -162,6 +164,7 @@ class _AiScreenState extends State<AiScreen> {
           });
         }
 
+        // Second API call resolving the tool's response.
         response = await http.post(
           Uri.parse(endpoint),
           headers: {
@@ -171,6 +174,8 @@ class _AiScreenState extends State<AiScreen> {
           body: jsonEncode({
             "model": _selectedModel,
             "messages": messages,
+            // Include tools again to satisfy constraints of some LLM providers.
+            "tools": AiTools.availableTools,
           }),
         );
 
