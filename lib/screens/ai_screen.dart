@@ -26,17 +26,53 @@ class _AiScreenState extends State<AiScreen> {
   String? _selectedPlatformId;
   String? _selectedModel;
 
+  // Stores the pre-loaded memos for the next 30 days
+  String _upcomingMemosContext = '';
+
+  // Variables for AI-generated dynamic example prompts
+  List<String> _dynamicPrompts = [];
+  bool _isLoadingPrompts = false;
+
   @override
   void initState() {
     super.initState();
-    _loadPlatforms();
+    _initializeData();
+  }
+
+  // Load memos first, then load platforms and models so we have context ready for the AI prompt generator
+  Future<void> _initializeData() async {
+    await _loadUpcomingMemos();
+    await _loadPlatforms();
+  }
+
+  Future<void> _loadUpcomingMemos() async {
+    final db = await DatabaseHelper.instance.database;
+    String today = DateTime.now().toIso8601String().substring(0, 10);
+    String thirtyDaysLater = DateTime.now().add(const Duration(days: 30)).toIso8601String().substring(0, 10);
+
+    // Fetch only records that have a target date within the next 30 days
+    final results = await db.query(
+      'memos',
+      where: 'user_id = ? AND date_target IS NOT NULL AND date_target BETWEEN ? AND ?',
+      whereArgs: [widget.currentUserId, today, thirtyDaysLater],
+      orderBy: 'date_target ASC',
+    );
+
+    if (results.isNotEmpty) {
+      StringBuffer buffer = StringBuffer();
+      for (var row in results) {
+        buffer.writeln("[Target Date: ${row['date_target']}] Schedule: ${row['contents']}");
+      }
+      _upcomingMemosContext = buffer.toString();
+    } else {
+      _upcomingMemosContext = "No upcoming schedules found for the next 30 days.";
+    }
   }
 
   Future<void> _loadPlatforms() async {
     final db = await DatabaseHelper.instance.database;
     final platforms = await db.query('platforms');
 
-    // Ensure widget is still mounted before setting state
     if (!mounted) return;
 
     setState(() {
@@ -58,6 +94,8 @@ class _AiScreenState extends State<AiScreen> {
       _models = models;
       if (_models.isNotEmpty) {
         _selectedModel = _models.first['model'] as String;
+        // After models are loaded and selected, generate dynamic prompts
+        _fetchDynamicPrompts();
       } else {
         _selectedModel = null;
       }
@@ -73,8 +111,85 @@ class _AiScreenState extends State<AiScreen> {
     }
   }
 
-  Future<void> _askAI() async {
-    if (_promptController.text.trim().isEmpty || _selectedPlatformId == null || _selectedModel == null) return;
+  // Uses AI to generate clickable example prompts based on the user's data
+  Future<void> _fetchDynamicPrompts() async {
+    if (_selectedPlatformId == null || _selectedModel == null) return;
+
+    setState(() {
+      _isLoadingPrompts = true;
+      _dynamicPrompts = [];
+    });
+
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final apiKeys = await db.query(
+          'user_api_keys',
+          where: 'user_id = ? AND platform_id = ?',
+          whereArgs: [widget.currentUserId, _selectedPlatformId]
+      );
+
+      if (apiKeys.isEmpty) {
+        if (mounted) setState(() => _isLoadingPrompts = false);
+        return;
+      }
+
+      String apiKey = apiKeys.first['token_hash'] as String;
+      String endpoint = _getApiEndpoint(_selectedPlatformId!);
+
+      var response = await http.post(
+        Uri.parse(endpoint),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $apiKey',
+        },
+        body: jsonEncode({
+          "model": _selectedModel,
+          "messages": [
+            {
+              "role": "system",
+              "content": "You are a smart assistant. The user has the following upcoming schedules for the next 30 days:\n$_upcomingMemosContext\n\nGenerate exactly 3 short, distinct, and natural questions the user could ask you about these schedules. Return ONLY a valid JSON array of strings, with no markdown formatting and no extra text. Example: [\"What do I have planned for next week?\", \"When is my meeting with John?\", \"Do I have any events this Friday?\"]"
+            }
+          ]
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        var data = jsonDecode(utf8.decode(response.bodyBytes));
+        String content = data['choices'][0]['message']['content'];
+
+        // Clean up markdown block if the AI accidentally adds it
+        content = content.replaceAll(RegExp(r'```json|```'), '').trim();
+
+        try {
+          List<dynamic> parsed = jsonDecode(content);
+          if (mounted) {
+            setState(() {
+              _dynamicPrompts = parsed.map((e) => e.toString()).toList();
+            });
+          }
+        } catch (e) {
+          debugPrint("JSON parsing failed for AI prompts: $e");
+        }
+      }
+    } catch (e) {
+      debugPrint("Failed to fetch dynamic prompts: $e");
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingPrompts = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _askAI({String? predefinedPrompt}) async {
+    String question = predefinedPrompt ?? _promptController.text;
+
+    if (question.trim().isEmpty || _selectedPlatformId == null || _selectedModel == null) return;
+
+    if (predefinedPrompt != null) {
+      _promptController.text = predefinedPrompt;
+    }
 
     setState(() {
       _isLoading = true;
@@ -100,19 +215,22 @@ class _AiScreenState extends State<AiScreen> {
 
     String apiKey = apiKeys.first['token_hash'] as String;
     String today = DateTime.now().toIso8601String().substring(0, 10);
-    String question = _promptController.text;
     String endpoint = _getApiEndpoint(_selectedPlatformId!);
 
     List<Map<String, dynamic>> messages = [
       {
         "role": "system",
         "content": """You are a smart personal assistant. Today's date is $today. 
-         Use the appropriate tools to fetch the user's data:
+         Use the appropriate tools to fetch the user's data if needed:
         1. Use 'get_user_schedule' for future plans, appointments, or event dates.
         2. Use 'get_written_memos' for asking what was written/noted down on a specific date in the past.
-        3. Use 'get_memos_for_dates' when the user references several exact days in a single request (e.g., 'What did I write on January 1st and 2nd?').
+        3. Use 'get_memos_for_dates' when the user references several exact days in a single request.
         4. Use 'get_all_memos' only if they ask for their entire history.
-        Answer based ONLY on the tool's results."""
+        Answer based ONLY on the tool's results and the pre-loaded context below.
+        
+        [PRE-LOADED CONTEXT: USER'S UPCOMING SCHEDULES FOR THE NEXT 30 DAYS]
+        $_upcomingMemosContext
+        """
       },
       {
         "role": "user",
@@ -141,7 +259,6 @@ class _AiScreenState extends State<AiScreen> {
       }
 
       var data = jsonDecode(utf8.decode(response.bodyBytes));
-      // Fix: Cast to Map<String, dynamic> to match messages list type.
       Map<String, dynamic> assistantMessage = data['choices'][0]['message'] as Map<String, dynamic>;
 
       if (assistantMessage['tool_calls'] != null) {
@@ -151,7 +268,6 @@ class _AiScreenState extends State<AiScreen> {
 
         for (var toolCall in assistantMessage['tool_calls']) {
           String funcName = toolCall['function']['name'] as String;
-          // Fix: Prevent null values from crashing the execution.
           String funcArgs = toolCall['function']['arguments'] ?? '{}';
 
           String toolResult = await AiTools.executeToolCall(widget.currentUserId, funcName, funcArgs);
@@ -174,7 +290,6 @@ class _AiScreenState extends State<AiScreen> {
           body: jsonEncode({
             "model": _selectedModel,
             "messages": messages,
-            // Include tools again to satisfy constraints of some LLM providers.
             "tools": AiTools.availableTools,
           }),
         );
@@ -257,7 +372,10 @@ class _AiScreenState extends State<AiScreen> {
                       child: Text(m['model'] as String),
                     )).toList(),
                     onChanged: (val) {
-                      setState(() => _selectedModel = val);
+                      setState(() {
+                        _selectedModel = val;
+                      });
+                      if (val != null) _fetchDynamicPrompts(); // Refresh prompts for new model
                     },
                   ),
                 ),
@@ -273,13 +391,14 @@ class _AiScreenState extends State<AiScreen> {
             ),
             const SizedBox(height: 10),
             ElevatedButton(
-              onPressed: _isLoading ? null : _askAI,
+              onPressed: _isLoading ? null : () => _askAI(),
               style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 45)),
               child: _isLoading ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Ask AI'),
             ),
             const Divider(height: 30),
             Expanded(
               child: Container(
+                width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: Colors.blueGrey[50],
@@ -289,8 +408,49 @@ class _AiScreenState extends State<AiScreen> {
                 child: Scrollbar(
                   thumbVisibility: true,
                   child: SingleChildScrollView(
-                    child: SelectableText(
-                      _aiResponse.isEmpty ? "AI response will appear here..." : _aiResponse,
+                    child: _aiResponse.isEmpty
+                        ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          "AI response will appear here...",
+                          style: TextStyle(color: Colors.blueGrey, fontSize: 15, fontWeight: FontWeight.w500),
+                        ),
+                        if (_isLoadingPrompts)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 16.0),
+                            child: Row(
+                              children: [
+                                SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                                SizedBox(width: 10),
+                                Text("AI is generating example prompts...", style: TextStyle(color: Colors.grey)),
+                              ],
+                            ),
+                          ),
+                        if (!_isLoadingPrompts && _dynamicPrompts.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          const Text(
+                            "Or try asking about your schedules:",
+                            style: TextStyle(color: Colors.blueGrey, fontSize: 14, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8.0,
+                            runSpacing: 8.0,
+                            children: _dynamicPrompts.map((prompt) {
+                              return ActionChip(
+                                label: Text(prompt, style: const TextStyle(fontSize: 13)),
+                                backgroundColor: Colors.white,
+                                side: BorderSide(color: Colors.blueGrey.shade200),
+                                onPressed: () => _askAI(predefinedPrompt: prompt),
+                              );
+                            }).toList(),
+                          ),
+                        ]
+                      ],
+                    )
+                        : SelectableText(
+                      _aiResponse,
                       style: const TextStyle(fontSize: 15, height: 1.4),
                     ),
                   ),
