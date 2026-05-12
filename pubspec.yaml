@@ -18,6 +18,19 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Package for generating native app icons
+  flutter_launcher_icons: ^0.13.1
+
+# Flutter Launcher Icons configuration
+# Ensure your icon image is placed at 'assets/icon/app_icon.png'
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: true
+  image_path: "assets/icon/app_icon.png"
+  min_sdk_android: 21 # android min sdk version
 
 flutter:
   uses-material-design: true
+  # Added assets section to ensure the icon directory is recognized if needed
+  assets:
+    - assets/icon/

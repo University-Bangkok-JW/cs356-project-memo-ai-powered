@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
+import 'dart:ui'; // Required for ImageFilter
 import 'package:crypto/crypto.dart';
 import '../database_helper.dart';
 import 'login_screen.dart';
@@ -67,11 +68,14 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
+        backgroundColor: Colors.white.withOpacity(0.9),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Colors.white)),
         title: Text(title),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text('Enter password to confirm changes:'),
+            const SizedBox(height: 10),
             TextField(controller: _passwordController, obscureText: true),
           ],
         ),
@@ -79,18 +83,17 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(
             onPressed: () async {
-              // Hash input password to compare with database
               var bytes = utf8.encode(_passwordController.text);
               var digest = sha256.convert(bytes).toString();
 
               final db = await DatabaseHelper.instance.database;
               final result = await db.query('users', where: 'id = ? AND pwd_hash = ?', whereArgs: [widget.currentUserId, digest]);
 
-              if (!context.mounted) return; // Guard against unmounted context
+              if (!context.mounted) return;
 
               if (result.isNotEmpty) {
-                Navigator.pop(context); // Close dialog on success
-                onConfirm(); // Execute save function
+                Navigator.pop(context);
+                onConfirm();
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Incorrect Password!'), backgroundColor: Colors.red)
@@ -185,104 +188,152 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
     }
   }
 
+  Widget _buildGlassContainer({required Widget child}) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.3),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.5),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Settings'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () => Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false),
-          )
-        ],
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Colors.white, Colors.grey.shade400],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: ListView(
-          children: [
-            const Text('Personal Info', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            TextField(
-                controller: _nameController,
-                decoration: InputDecoration(
-                  labelText: 'Name',
-                  hintText: _existingName,
-                  floatingLabelBehavior: FloatingLabelBehavior.always,
-                )
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: AppBar(
+          title: const Text('Settings'),
+          flexibleSpace: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(color: Colors.white.withOpacity(0.1)),
             ),
-            TextField(
-                controller: _emailController,
-                decoration: InputDecoration(
-                  labelText: 'Email',
-                  hintText: _existingEmail,
-                  floatingLabelBehavior: FloatingLabelBehavior.always,
-                )
-            ),
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: ElevatedButton(
-                onPressed: () => _showConfirmDialog(
-                    title: 'Update Personal Info',
-                    onConfirm: _savePersonalInfo
-                ),
-                child: const Text('Save Personal Info'),
-              ),
-            ),
-            const Divider(height: 40, thickness: 2),
-            const Text('API Keys', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            ..._platforms.map((p) {
-              String pId = p['id'] as String;
-              String pName = p['name_display'] as String;
-              bool isEditable = _isKeyEditable[pId] ?? false;
-
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10.0),
-                child: Row(
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.logout),
+              onPressed: () => Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false),
+            )
+          ],
+        ),
+        body: SafeArea(
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+            padding: const EdgeInsets.all(16.0),
+            children: [
+              _buildGlassContainer(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _apiKeyControllers[pId],
-                        readOnly: !isEditable,
+                    const Text('Personal Info', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 16),
+                    TextField(
+                        controller: _nameController,
                         decoration: InputDecoration(
-                          labelText: '$pName API Key',
-                          filled: !isEditable,
-                          fillColor: Colors.grey[200],
+                          labelText: 'Name',
+                          hintText: _existingName,
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
+                        )
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                        controller: _emailController,
+                        decoration: InputDecoration(
+                          labelText: 'Email',
+                          hintText: _existingEmail,
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
+                        )
+                    ),
+                    const SizedBox(height: 16),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: ElevatedButton(
+                        onPressed: () => _showConfirmDialog(
+                            title: 'Update Personal Info',
+                            onConfirm: _savePersonalInfo
                         ),
+                        child: const Text('Save Personal Info'),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    ElevatedButton(
-                      onPressed: () {
-                        setState(() {
-                          _isKeyEditable[pId] = !isEditable;
-                          if (_isKeyEditable[pId] == true && _apiKeyControllers[pId]!.text == '*' * 30) {
-                            _apiKeyControllers[pId]!.clear();
-                          }
-                        });
-                      },
-                      child: Text(isEditable ? 'Cancel' : 'Change'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              _buildGlassContainer(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('API Keys', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 16),
+                    ..._platforms.map((p) {
+                      String pId = p['id'] as String;
+                      String pName = p['name_display'] as String;
+                      bool isEditable = _isKeyEditable[pId] ?? false;
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 16.0),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _apiKeyControllers[pId],
+                                readOnly: !isEditable,
+                                decoration: InputDecoration(
+                                  labelText: '$pName API Key',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            ElevatedButton(
+                              onPressed: () {
+                                setState(() {
+                                  _isKeyEditable[pId] = !isEditable;
+                                  if (_isKeyEditable[pId] == true && _apiKeyControllers[pId]!.text == '*' * 30) {
+                                    _apiKeyControllers[pId]!.clear();
+                                  }
+                                });
+                              },
+                              child: Text(isEditable ? 'Cancel' : 'Change'),
+                            )
+                          ],
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: ElevatedButton(
+                        onPressed: () => _showConfirmDialog(
+                            title: 'Update API Keys',
+                            onConfirm: _saveApiKeys
+                        ),
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.white.withOpacity(0.8)),
+                        child: const Text('Save API Keys', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ),
                     )
                   ],
                 ),
-              );
-            }),
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: ElevatedButton(
-                onPressed: () => _showConfirmDialog(
-                    title: 'Update API Keys',
-                    onConfirm: _saveApiKeys
-                ),
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.blueGrey, foregroundColor: Colors.white),
-                child: const Text('Save API Keys'),
               ),
-            )
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:ui'; // Required for ImageFilter
 import '../database_helper.dart';
 import 'user_profile_setting_screen.dart';
 import 'login_screen.dart';
@@ -48,57 +49,92 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('User Profile'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () => Navigator.pushAndRemoveUntil(
-              context,
-              MaterialPageRoute(builder: (_) => const LoginScreen()),
-                  (route) => false,
-            ),
-          )
-        ],
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Colors.white, Colors.grey.shade400],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.account_circle, size: 100, color: Colors.blueGrey),
-            const SizedBox(height: 20),
-            Text(
-                _name,
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: AppBar(
+          title: const Text('User Profile'),
+          flexibleSpace: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(color: Colors.white.withOpacity(0.1)),
             ),
-            const SizedBox(height: 10),
-            Text(
-                _email,
-                style: const TextStyle(fontSize: 16, color: Colors.grey)
-            ),
-            const SizedBox(height: 40),
-            ElevatedButton.icon(
-              icon: const Icon(Icons.settings),
-              label: const Text('Go to Profile Settings'),
-              onPressed: () {
-                Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => UserProfileSettingScreen(currentUserId: widget.currentUserId)
-                    )
-                ).then((_) {
-                  // Reload data in case the name/email changed
-                  setState(() {
-                    _isLoading = true;
-                  });
-                  _loadUserData();
-                });
-              },
-            ),
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.logout),
+              onPressed: () => Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const LoginScreen()),
+                    (route) => false,
+              ),
+            )
           ],
+        ),
+        body: SafeArea(
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24.0),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(40),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.3),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.5),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.account_circle, size: 100, color: Colors.black54),
+                        const SizedBox(height: 20),
+                        Text(
+                            _name,
+                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                            _email,
+                            style: const TextStyle(fontSize: 16, color: Colors.black54)
+                        ),
+                        const SizedBox(height: 40),
+                        ElevatedButton.icon(
+                          icon: const Icon(Icons.settings),
+                          label: const Text('Go to Profile Settings'),
+                          onPressed: () {
+                            Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => UserProfileSettingScreen(currentUserId: widget.currentUserId)
+                                )
+                            ).then((_) {
+                              setState(() {
+                                _isLoading = true;
+                              });
+                              _loadUserData();
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

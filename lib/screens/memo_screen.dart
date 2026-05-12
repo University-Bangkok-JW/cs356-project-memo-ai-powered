@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'dart:ui'; // Required for ImageFilter
 import '../database_helper.dart';
 import '../models/memo.dart';
 import 'login_screen.dart';
 
 class MemoScreen extends StatefulWidget {
   final int currentUserId;
-  final Memo? existingMemo; // Add this parameter to allow reading/editing
+  final Memo? existingMemo;
 
   const MemoScreen({
     super.key,
@@ -25,7 +26,6 @@ class _MemoScreenState extends State<MemoScreen> {
   @override
   void initState() {
     super.initState();
-    // Pre-fill the form if an existing memo is passed (for reading or editing)
     if (widget.existingMemo != null) {
       _isEditing = true;
       _contentController.text = widget.existingMemo!.contents;
@@ -59,7 +59,6 @@ class _MemoScreenState extends State<MemoScreen> {
     final db = await DatabaseHelper.instance.database;
 
     if (_isEditing) {
-      // Update existing memo
       await db.update(
         'memos',
         {
@@ -70,7 +69,6 @@ class _MemoScreenState extends State<MemoScreen> {
         whereArgs: [widget.existingMemo!.id],
       );
     } else {
-      // Insert new memo
       final newMemo = Memo(
         userId: widget.currentUserId,
         contents: _contentController.text.trim(),
@@ -85,61 +83,95 @@ class _MemoScreenState extends State<MemoScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_isEditing ? 'Read / Edit Memo' : 'Add Memo / Schedule'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () => Navigator.pushAndRemoveUntil(
-              context,
-              MaterialPageRoute(builder: (_) => const LoginScreen()),
-                  (route) => false,
-            ),
-          )
-        ],
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Colors.white, Colors.grey.shade400],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _contentController,
-                decoration: const InputDecoration(
-                  labelText: 'Memo / Schedule Details',
-                  alignLabelWithHint: true,
-                  border: OutlineInputBorder(),
-                ),
-                maxLines: null, // Allow expanding to read large memos easily
-                expands: true,
-                textAlignVertical: TextAlignVertical.top,
-              ),
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: AppBar(
+          title: Text(_isEditing ? 'Read / Edit Memo' : 'Add Memo / Schedule'),
+          flexibleSpace: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(color: Colors.white.withOpacity(0.1)),
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Text(
-                    _selectedDate == null
-                        ? 'No Date Selected'
-                        : 'Target Date: ${_selectedDate!.toIso8601String().substring(0, 10)}'
-                ),
-                const Spacer(),
-                ElevatedButton(
-                    onPressed: _pickDate,
-                    child: const Text('Pick Date')
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: _saveMemo,
-              style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 50)
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.logout),
+              onPressed: () => Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const LoginScreen()),
+                    (route) => false,
               ),
-              child: Text(_isEditing ? 'Update' : 'Save'),
             )
           ],
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _contentController,
+                    decoration: const InputDecoration(
+                      labelText: 'Memo / Schedule Details',
+                      alignLabelWithHint: true,
+                    ),
+                    maxLines: null,
+                    expands: true,
+                    textAlignVertical: TextAlignVertical.top,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.3),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.5),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.calendar_month, color: Colors.black87),
+                          const SizedBox(width: 10),
+                          Text(
+                            _selectedDate == null
+                                ? 'No Date Selected'
+                                : 'Target: ${_selectedDate!.toIso8601String().substring(0, 10)}',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          const Spacer(),
+                          ElevatedButton(
+                              onPressed: _pickDate,
+                              child: const Text('Pick Date')
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: _saveMemo,
+                  style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 50)
+                  ),
+                  child: Text(_isEditing ? 'Update' : 'Save'),
+                )
+              ],
+            ),
+          ),
         ),
       ),
     );
