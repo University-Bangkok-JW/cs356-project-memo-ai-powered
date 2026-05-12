@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../database_helper.dart';
 import 'user_profile_setting_screen.dart';
+import 'login_screen.dart';
 
 class UserProfileScreen extends StatefulWidget {
   final int currentUserId;
@@ -50,6 +51,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('User Profile'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            onPressed: () => Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(builder: (_) => const LoginScreen()),
+                  (route) => false,
+            ),
+          )
+        ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -76,8 +87,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 Navigator.push(
                     context,
                     MaterialPageRoute(
-                      // Pass currentUserId to UserProfileSettingScreen
-                      // and remove the const modifier
                         builder: (_) => UserProfileSettingScreen(currentUserId: widget.currentUserId)
                     )
                 ).then((_) {

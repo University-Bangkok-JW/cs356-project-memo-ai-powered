@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../database_helper.dart';
 import '../models/memo.dart';
+import 'login_screen.dart';
 
 class MemoScreen extends StatefulWidget {
   final int currentUserId;
@@ -87,6 +88,16 @@ class _MemoScreenState extends State<MemoScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? 'Read / Edit Memo' : 'Add Memo / Schedule'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            onPressed: () => Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(builder: (_) => const LoginScreen()),
+                  (route) => false,
+            ),
+          )
+        ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
