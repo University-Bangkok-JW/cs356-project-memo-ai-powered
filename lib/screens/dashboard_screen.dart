@@ -60,10 +60,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         offset: offset,
       );
 
+      // Fetch date_target as well to prevent data loss when editing
       final fetched = maps.map((m) => Memo(
         id: m['id'] as int,
         userId: m['user_id'] as int,
         contents: m['contents'] as String,
+        dateTarget: m['date_target'] as String?,
         createdAt: m['created_at'] as String?,
       )).toList();
 
@@ -127,20 +129,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
           final memo = _memos[index];
 
           return ListTile(
-            title: Text(memo.contents),
-            subtitle: Text(memo.createdAt ?? ''),
-            trailing: IconButton(
-              icon: const Icon(Icons.smart_toy_outlined),
-              tooltip: 'Ask AI about this memo',
-              onPressed: () {
-                Navigator.push(context, MaterialPageRoute(
-                  builder: (_) => AiScreen(
-                    selectedMemos: [memo],
-                    currentUserId: widget.currentUserId,
-                  ),
-                ));
-              },
+            title: Text(
+              memo.contents,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
+            subtitle: Text(memo.createdAt ?? ''),
+            onTap: () async {
+              // Navigate to MemoScreen to read or edit the selected memo
+              final result = await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => memo_page.MemoScreen(
+                        currentUserId: widget.currentUserId,
+                        existingMemo: memo,
+                      )
+                  )
+              );
+              // Reload memos if there were any changes
+              if (result == true) {
+                _loadMemos(reset: true);
+              }
+            },
           );
         },
       ),
