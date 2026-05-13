@@ -24,7 +24,8 @@ dev_dependencies:
 # Flutter Launcher Icons configuration
 # Ensure your icon image is placed at 'assets/icon/app_icon.png'
 flutter_launcher_icons:
-  android: "launcher_icon"
+  # Set android to true to overwrite the default 'ic_launcher' instead of creating a new name
+  android: true
   ios: true
   image_path: "assets/icon/app_icon.png"
   min_sdk_android: 21 # android min sdk version
