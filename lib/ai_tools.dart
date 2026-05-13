@@ -65,6 +65,7 @@ class AiTools {
     }
   ];
 
+  /// Executes the appropriate AI tool function based on the provided function name and JSON arguments.
   static Future<String> executeToolCall(int userId, String functionName, String argumentsJson) async {
     try {
       final Map<String, dynamic> args = argumentsJson.isNotEmpty ? jsonDecode(argumentsJson) : {};
@@ -84,6 +85,7 @@ class AiTools {
     }
   }
 
+  /// Retrieves the user's schedule records that fall within the specified target start and end dates.
   static Future<String> _getUserSchedule({required int userId, required String startDate, required String endDate}) async {
     final db = await DatabaseHelper.instance.database;
     final List<Map<String, dynamic>> results = await db.query(
@@ -100,6 +102,7 @@ class AiTools {
     return buffer.toString();
   }
 
+  /// Retrieves the memos written by the user within the specified creation date range.
   static Future<String> _getWrittenMemos({required int userId, required String startDate, required String endDate}) async {
     final db = await DatabaseHelper.instance.database;
     final List<Map<String, dynamic>> results = await db.query(
@@ -117,6 +120,7 @@ class AiTools {
     return buffer.toString();
   }
 
+  /// Retrieves up to 100 of the user's most recent memos from the database.
   static Future<String> _getAllMemos({required int userId}) async {
     final db = await DatabaseHelper.instance.database;
     final List<Map<String, dynamic>> results = await db.query(
@@ -136,6 +140,7 @@ class AiTools {
     return buffer.toString();
   }
 
+  /// Retrieves the memos written by the user on the specific exact dates provided in the list.
   static Future<String> _getMemosForDates({required int userId, required List<String> dates}) async {
     if (dates.isEmpty) return "empty (No dates provided)";
     final db = await DatabaseHelper.instance.database;

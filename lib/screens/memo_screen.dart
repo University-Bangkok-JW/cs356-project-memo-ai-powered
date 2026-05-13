@@ -122,7 +122,7 @@ class _MemoScreenState extends State<MemoScreen> {
           flexibleSpace: ClipRect(
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(color: Colors.white.withOpacity(0.1)),
+              child: Container(color: Colors.white.withValues(alpha: 0.1)),
             ),
           ),
           actions: [
@@ -162,9 +162,9 @@ class _MemoScreenState extends State<MemoScreen> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.3),
+                        color: Colors.white.withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.5),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1.5),
                       ),
                       child: Row(
                         children: [

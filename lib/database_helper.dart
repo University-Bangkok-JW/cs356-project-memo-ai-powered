@@ -5,20 +5,24 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
+  /// Private constructor to enforce the singleton pattern for the database helper.
   DatabaseHelper._init();
 
+  /// Gets the singleton database instance, initializing it if it hasn't been already.
   Future<Database> get database async {
     if (_database != null) return _database!;
     _database = await _initDB('app_database.db');
     return _database!;
   }
 
+  /// Initializes the SQLite database at the specified file path and handles opening it.
   Future<Database> _initDB(String filePath) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, filePath);
     return await openDatabase(path, version: 1, onCreate: _createDB);
   }
 
+  /// Creates the initial database tables and inserts the default configuration data.
   Future _createDB(Database db, int version) async {
     await db.execute('''
       CREATE TABLE users (

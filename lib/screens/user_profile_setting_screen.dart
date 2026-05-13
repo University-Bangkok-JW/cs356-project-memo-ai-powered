@@ -69,7 +69,7 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: Colors.white.withOpacity(0.9),
+        backgroundColor: Colors.white.withValues(alpha: 0.9),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Colors.white)),
         title: Text(title),
         content: Column(
@@ -240,9 +240,9 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
         child: Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.3),
+            color: Colors.white.withValues(alpha: 0.3),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.5),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1.5),
           ),
           child: child,
         ),
@@ -267,7 +267,7 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
           flexibleSpace: ClipRect(
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(color: Colors.white.withOpacity(0.1)),
+              child: Container(color: Colors.white.withValues(alpha: 0.1)),
             ),
           ),
           actions: [
@@ -369,7 +369,7 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
                             title: 'Update API Keys',
                             onConfirm: _saveApiKeys
                         ),
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.white.withOpacity(0.8)),
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.8)),
                         child: const Text('Save API Keys', style: TextStyle(fontWeight: FontWeight.bold)),
                       ),
                     )

@@ -52,19 +52,19 @@ class MyApp extends StatelessWidget {
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.white.withOpacity(0.6),
+            backgroundColor: Colors.white.withValues(alpha: 0.6),
             foregroundColor: Colors.black87,
             elevation: 0,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: Colors.white.withOpacity(0.8), width: 1.5),
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.8), width: 1.5),
             ),
           ),
         ),
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
             foregroundColor: Colors.black87,
-            side: BorderSide(color: Colors.white.withOpacity(0.8), width: 1.5),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.8), width: 1.5),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           ),
         ),
@@ -73,14 +73,14 @@ class MyApp extends StatelessWidget {
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
-          fillColor: Colors.white.withOpacity(0.4),
+          fillColor: Colors.white.withValues(alpha: 0.4),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: Colors.white.withOpacity(0.8), width: 1.5),
+            borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.8), width: 1.5),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: Colors.white.withOpacity(0.8), width: 1.5),
+            borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.8), width: 1.5),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
@@ -89,12 +89,12 @@ class MyApp extends StatelessWidget {
           labelStyle: const TextStyle(color: Colors.black87),
         ),
         floatingActionButtonTheme: FloatingActionButtonThemeData(
-          backgroundColor: Colors.white.withOpacity(0.6),
+          backgroundColor: Colors.white.withValues(alpha: 0.6),
           foregroundColor: Colors.black87,
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: Colors.white.withOpacity(0.8), width: 1.5),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.8), width: 1.5),
           ),
         ),
       ),

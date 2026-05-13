@@ -64,7 +64,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           flexibleSpace: ClipRect(
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(color: Colors.white.withOpacity(0.1)),
+              child: Container(color: Colors.white.withValues(alpha: 0.1)),
             ),
           ),
           actions: [
@@ -92,9 +92,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(40),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.3),
+                      color: Colors.white.withValues(alpha: 0.3),
                       borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.5),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1.5),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,

@@ -347,7 +347,7 @@ class _AiScreenState extends State<AiScreen> {
           flexibleSpace: ClipRect(
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(color: Colors.white.withOpacity(0.1)),
+              child: Container(color: Colors.white.withValues(alpha: 0.1)),
             ),
           ),
           actions: [
@@ -446,8 +446,8 @@ class _AiScreenState extends State<AiScreen> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.3),
-                          border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.5),
+                          color: Colors.white.withValues(alpha: 0.3),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1.5),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Scrollbar(
@@ -485,8 +485,8 @@ class _AiScreenState extends State<AiScreen> {
                                     children: _dynamicPrompts.map((prompt) {
                                       return ActionChip(
                                         label: Text(prompt, style: const TextStyle(fontSize: 13)),
-                                        backgroundColor: Colors.white.withOpacity(0.5),
-                                        side: BorderSide(color: Colors.white.withOpacity(0.8)),
+                                        backgroundColor: Colors.white.withValues(alpha: 0.5),
+                                        side: BorderSide(color: Colors.white.withValues(alpha: 0.8)),
                                         onPressed: () => _askAI(predefinedPrompt: prompt),
                                       );
                                     }).toList(),
