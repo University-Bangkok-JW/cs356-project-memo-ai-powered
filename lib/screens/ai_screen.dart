@@ -141,9 +141,10 @@ class _AiScreenState extends State<AiScreen> {
           "messages": [
             {
               "role": "system",
-              "content": "You are a smart assistant. The user has the following upcoming schedules for the next 30 days:\n$_upcomingMemosContext\n\nGenerate exactly 3 short, distinct, and natural questions the user could ask you about these schedules. Return ONLY a valid JSON array of strings, with no markdown formatting and no extra text. Example: [\"What do I have planned for next week?\", \"When is my meeting with John?\", \"Do I have any events this Friday?\"]"
+              "content": "You are a smart assistant. The user has the following upcoming schedules for the next 30 days:\n$_upcomingMemosContext\n\nGenerate exactly 3 new, highly varied, short, distinct, and natural questions the user could ask you about these schedules. Make sure they are different from previous suggestions. Return ONLY a valid JSON array of strings, with no markdown formatting and no extra text. Example: [\"What do I have planned for next week?\", \"When is my meeting with John?\", \"Do I have any events this Friday?\"]"
             }
-          ]
+          ],
+          "temperature": 0.8 // Slightly higher temperature for more randomness
         }),
       );
 
@@ -319,12 +320,14 @@ class _AiScreenState extends State<AiScreen> {
     }
   }
 
-  // Method to clear response and text field
+  // Method to clear response, text field, and fetch new prompts
   void _resetChat() {
     setState(() {
       _aiResponse = '';
       _promptController.clear();
     });
+    // Fetch new dynamic prompts from AI
+    _fetchDynamicPrompts();
   }
 
   @override
