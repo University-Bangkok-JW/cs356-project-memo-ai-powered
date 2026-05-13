@@ -41,6 +41,7 @@ class _MemoScreenState extends State<MemoScreen> {
   String? _selectedTag;
   String? _location; // Saved Location
   bool _isProcessingAI = false;
+  bool _isSaving = false; // Flag to bypass pop confirmation on save
 
   // Added 'AI Gen' as the first option
   final List<String> _availableTags = [
@@ -78,6 +79,45 @@ class _MemoScreenState extends State<MemoScreen> {
     _contentController.dispose();
     _locationTargetController.dispose();
     super.dispose();
+  }
+
+  /// Shows a confirmation dialog before exiting the memo screen.
+  Future<bool> _showExitConfirmationDialog() async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.white.withValues(alpha: 0.9),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Confirm Exit', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: const Text('Are you sure you want to exit? Any unsaved changes will be lost.'),
+        actions: [
+          // Continue Button (Stay) - Green color with Silver Transparent background
+          Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFFC0C0C0).withValues(alpha: 0.3), // Silver Transparent
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Continue', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
+            ),
+          ),
+          const SizedBox(width: 8),
+          // Exit Button - Red color with Silver Transparent background
+          Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFFC0C0C0).withValues(alpha: 0.3), // Silver Transparent
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Exit', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+            ),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
   }
 
   /// Fetches the user's current location automatically using the GeoLocation model.
@@ -159,7 +199,6 @@ class _MemoScreenState extends State<MemoScreen> {
   }
 
   /// Asks AI to fix the grammar of the current text.
-  /// This is ONLY triggered when the user explicitly clicks the "Fix Grammar" button.
   Future<void> _fixGrammar() async {
     if (_contentController.text.trim().isEmpty) return;
     setState(() => _isProcessingAI = true);
@@ -204,23 +243,22 @@ class _MemoScreenState extends State<MemoScreen> {
   }
 
   /// Saves the memo to the database.
-  /// It DOES NOT auto-fix the grammar of the user's input.
-  /// It only uses AI to auto-tag the memo if the tag is null OR 'AI Gen' is selected.
   Future<void> _saveMemo() async {
     if (_contentController.text.trim().isEmpty) return;
 
-    setState(() => _isProcessingAI = true);
+    setState(() {
+      _isProcessingAI = true;
+      _isSaving = true;
+    });
 
-    // AI Auto Tagging if none is selected or explicit 'AI Gen' is requested
+    // AI Auto Tagging
     if (_selectedTag == null || _selectedTag == 'AI Gen') {
-      // Exclude 'AI Gen' from the prompt choices so the AI picks a real category
       List<String> assignableTags = _availableTags.where((t) => t != 'AI Gen').toList();
       String prompt = "Categorize the following text into exactly ONE of these tags: ${assignableTags.join(', ')}. Respond ONLY with the exact tag name, nothing else:\n\n${_contentController.text}";
       String? aiTag = await _callAI(prompt);
 
       if (aiTag != null) {
         String cleanedTag = aiTag.replaceAll(RegExp(r'[^a-zA-Z\s]'), '').trim();
-        // Fallback to 'Other' if AI hallucinates an unknown category
         _selectedTag = assignableTags.contains(cleanedTag) ? cleanedTag : 'Other';
       } else {
         _selectedTag = 'Other';
@@ -259,264 +297,274 @@ class _MemoScreenState extends State<MemoScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Colors.white, Colors.grey.shade400],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Scaffold(
-        extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          title: Text(_isNewMemo ? 'Add Memo' : (_isEditMode ? 'Edit Memo' : 'Read Memo')),
-          flexibleSpace: ClipRect(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(color: Colors.white.withValues(alpha: 0.1)),
-            ),
+    return PopScope(
+      canPop: _isSaving, // Allow pop without dialog only when saving
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final shouldPop = await _showExitConfirmationDialog();
+        if (shouldPop && context.mounted) {
+          Navigator.pop(context);
+        }
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Colors.white, Colors.grey.shade400],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.logout),
-              onPressed: () => Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (_) => const LoginScreen()),
-                    (route) => false,
-              ),
-            )
-          ],
         ),
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Main Text Area
-                      Expanded(
-                        child: TextField(
-                          controller: _contentController,
-                          readOnly: !_isEditMode || _isProcessingAI,
-                          decoration: const InputDecoration(
-                            labelText: 'Memo Details',
-                            alignLabelWithHint: true,
-                          ),
-                          maxLines: null,
-                          expands: true,
-                          textAlignVertical: TextAlignVertical.top,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Upper Row: Tags and Grammar Tool
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Tag Selector
-                          Expanded(
-                            flex: 1,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.5),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
-                                  ),
-                                  child: DropdownButtonHideUnderline(
-                                    child: DropdownButton<String>(
-                                      isExpanded: true,
-                                      hint: const Text("Select Tag", style: TextStyle(fontSize: 13)),
-                                      value: _selectedTag,
-                                      icon: const Icon(Icons.local_offer, size: 16),
-                                      onChanged: _isEditMode && !_isProcessingAI ? (String? newValue) {
-                                        setState(() => _selectedTag = newValue);
-                                      } : null,
-                                      items: _availableTags.map<DropdownMenuItem<String>>((String value) {
-                                        return DropdownMenuItem<String>(
-                                          value: value,
-                                          child: Text(value, style: const TextStyle(fontSize: 14)),
-                                        );
-                                      }).toList(),
-                                    ),
-                                  ),
-                                ),
-                                if (_isEditMode && (_selectedTag == null || _selectedTag == 'AI Gen'))
-                                  const Padding(
-                                    padding: EdgeInsets.only(top: 4.0),
-                                    child: Text(
-                                      "Auto AI Tag on save",
-                                      style: TextStyle(fontSize: 11, color: Colors.blueGrey, fontStyle: FontStyle.italic),
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ),
-                              ],
+        child: Scaffold(
+          extendBodyBehindAppBar: true,
+          appBar: AppBar(
+            title: Text(_isNewMemo ? 'Add Memo' : (_isEditMode ? 'Edit Memo' : 'Read Memo')),
+            flexibleSpace: ClipRect(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: Container(color: Colors.white.withValues(alpha: 0.1)),
+              ),
+            ),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.logout),
+                onPressed: () => Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (_) => const LoginScreen()),
+                      (route) => false,
+                ),
+              )
+            ],
+          ),
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Main Text Area
+                        Expanded(
+                          child: TextField(
+                            controller: _contentController,
+                            readOnly: !_isEditMode || _isProcessingAI,
+                            decoration: const InputDecoration(
+                              labelText: 'Memo Details',
+                              alignLabelWithHint: true,
                             ),
+                            maxLines: null,
+                            expands: true,
+                            textAlignVertical: TextAlignVertical.top,
                           ),
-                          const SizedBox(width: 8),
+                        ),
+                        const SizedBox(height: 12),
 
-                          // Fix Grammar Button
-                          if (_isEditMode)
+                        // Upper Row: Tags and Grammar Tool
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Tag Selector
                             Expanded(
                               flex: 1,
-                              child: ElevatedButton(
-                                onPressed: _isProcessingAI ? null : _fixGrammar,
-                                style: ElevatedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(vertical: 14),
-                                  backgroundColor: Colors.blueAccent.withValues(alpha: 0.1),
-                                ),
-                                child: _isProcessingAI
-                                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                                    : const Text("Fix Grammar", style: TextStyle(fontSize: 12), textAlign: TextAlign.center),
-                              ),
-                            )
-                          else
-                            const Spacer(flex: 1),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Lower Row: Locations (Saved & Target)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Saved Location Display
-                          Expanded(
-                            flex: 1,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.3),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
-                              ),
                               child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  const Icon(Icons.gps_fixed, color: Colors.redAccent, size: 16),
-                                  const SizedBox(height: 4),
-                                  const Text("Saved Location", style: TextStyle(fontSize: 10, color: Colors.black54)),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _location ?? "No Loc",
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.5),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
+                                    ),
+                                    child: DropdownButtonHideUnderline(
+                                      child: DropdownButton<String>(
+                                        isExpanded: true,
+                                        hint: const Text("Select Tag", style: TextStyle(fontSize: 13)),
+                                        value: _selectedTag,
+                                        icon: const Icon(Icons.local_offer, size: 16),
+                                        onChanged: _isEditMode && !_isProcessingAI ? (String? newValue) {
+                                          setState(() => _selectedTag = newValue);
+                                        } : null,
+                                        items: _availableTags.map<DropdownMenuItem<String>>((String value) {
+                                          return DropdownMenuItem<String>(
+                                            value: value,
+                                            child: Text(value, style: const TextStyle(fontSize: 14)),
+                                          );
+                                        }).toList(),
+                                      ),
+                                    ),
                                   ),
+                                  if (_isEditMode && (_selectedTag == null || _selectedTag == 'AI Gen'))
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 4.0),
+                                      child: Text(
+                                        "Auto AI Tag on save",
+                                        style: TextStyle(fontSize: 11, color: Colors.blueGrey, fontStyle: FontStyle.italic),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
+                            const SizedBox(width: 8),
 
-                          // Booking/Target Location Input
-                          Expanded(
-                            flex: 1,
-                            child: TextField(
-                              controller: _locationTargetController,
-                              readOnly: !_isEditMode || _isProcessingAI,
-                              style: const TextStyle(fontSize: 14),
-                              decoration: InputDecoration(
-                                labelText: 'Booking Location',
-                                hintText: 'Where to book?',
-                                prefixIcon: const Icon(Icons.location_on, size: 20),
-                                contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                                fillColor: Colors.white.withValues(alpha: 0.5),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.8)),
+                            // Fix Grammar Button
+                            if (_isEditMode)
+                              Expanded(
+                                flex: 1,
+                                child: ElevatedButton(
+                                  onPressed: _isProcessingAI ? null : _fixGrammar,
+                                  style: ElevatedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(vertical: 14),
+                                    backgroundColor: Colors.blueAccent.withValues(alpha: 0.1),
+                                  ),
+                                  child: _isProcessingAI
+                                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                      : const Text("Fix Grammar", style: TextStyle(fontSize: 12), textAlign: TextAlign.center),
                                 ),
-                                enabledBorder: OutlineInputBorder(
+                              )
+                            else
+                              const Spacer(flex: 1),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Lower Row: Locations (Saved & Target)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Saved Location Display
+                            Expanded(
+                              flex: 1,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.3),
                                   borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.8)),
+                                  border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(Icons.gps_fixed, color: Colors.redAccent, size: 16),
+                                    const SizedBox(height: 4),
+                                    const Text("Saved Location", style: TextStyle(fontSize: 10, color: Colors.black54)),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _location ?? "No Loc",
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
+                            const SizedBox(width: 8),
 
-                // Bottom Section: Date Picker
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1.5),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.calendar_month, color: Colors.black87),
-                          const SizedBox(width: 10),
-                          Text(
-                            _selectedDate == null
-                                ? 'No Date Selected'
-                                : 'Target: ${_selectedDate!.toIso8601String().substring(0, 10)}',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          const Spacer(),
-                          if (_isEditMode)
-                            ElevatedButton(
-                                onPressed: _isProcessingAI ? null : _pickDate,
-                                child: const Text('Pick Date')
+                            // Booking/Target Location Input
+                            Expanded(
+                              flex: 1,
+                              child: TextField(
+                                controller: _locationTargetController,
+                                readOnly: !_isEditMode || _isProcessingAI,
+                                style: const TextStyle(fontSize: 14),
+                                decoration: InputDecoration(
+                                  labelText: 'Booking Location',
+                                  hintText: 'Where to book?',
+                                  prefixIcon: const Icon(Icons.location_on, size: 20),
+                                  contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                                  fillColor: Colors.white.withValues(alpha: 0.5),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.8)),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.8)),
+                                  ),
+                                ),
+                              ),
                             ),
-                        ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Bottom Section: Date Picker
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.3),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1.5),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.calendar_month, color: Colors.black87),
+                            const SizedBox(width: 10),
+                            Text(
+                              _selectedDate == null
+                                  ? 'No Date Selected'
+                                  : 'Target: ${_selectedDate!.toIso8601String().substring(0, 10)}',
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            const Spacer(),
+                            if (_isEditMode)
+                              ElevatedButton(
+                                  onPressed: _isProcessingAI ? null : _pickDate,
+                                  child: const Text('Pick Date')
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 20),
+                  const SizedBox(height: 20),
 
-                // Save / Edit / Cancel Buttons
-                if (_isNewMemo)
-                  ElevatedButton(
-                    onPressed: _isProcessingAI ? null : _saveMemo,
-                    style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
-                    child: _isProcessingAI ? const Text('Saving...') : const Text('Save'),
-                  )
-                else if (!_isEditMode)
-                  ElevatedButton(
-                    onPressed: () => setState(() => _isEditMode = true),
-                    style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
-                    child: const Text('Edit'),
-                  )
-                else
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: _isProcessingAI ? null : _cancelEdit,
-                          style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
-                          child: const Text('Cancel'),
+                  // Save / Edit / Cancel Buttons
+                  if (_isNewMemo)
+                    ElevatedButton(
+                      onPressed: _isProcessingAI ? null : _saveMemo,
+                      style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
+                      child: _isProcessingAI ? const Text('Saving...') : const Text('Save'),
+                    )
+                  else if (!_isEditMode)
+                    ElevatedButton(
+                      onPressed: () => setState(() => _isEditMode = true),
+                      style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
+                      child: const Text('Edit'),
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: _isProcessingAI ? null : _cancelEdit,
+                            style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
+                            child: const Text('Cancel'),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: _isProcessingAI ? null : _saveMemo,
-                          style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
-                          child: _isProcessingAI ? const Text('Saving...') : const Text('Save'),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: _isProcessingAI ? null : _saveMemo,
+                            style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
+                            child: _isProcessingAI ? const Text('Saving...') : const Text('Save'),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-              ],
+                      ],
+                    ),
+                ],
+              ),
             ),
           ),
         ),
