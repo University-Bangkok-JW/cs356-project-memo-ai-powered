@@ -319,6 +319,14 @@ class _AiScreenState extends State<AiScreen> {
     }
   }
 
+  // Method to clear response and text field
+  void _resetChat() {
+    setState(() {
+      _aiResponse = '';
+      _promptController.clear();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -398,10 +406,32 @@ class _AiScreenState extends State<AiScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                ElevatedButton(
-                  onPressed: _isLoading ? null : () => _askAI(),
-                  style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 45)),
-                  child: _isLoading ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Ask AI'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: _isLoading ? null : () => _askAI(),
+                        style: ElevatedButton.styleFrom(minimumSize: const Size(0, 45)),
+                        child: _isLoading
+                            ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Text('Ask AI'),
+                      ),
+                    ),
+                    // Show refresh button if AI response is available and not currently loading
+                    if (_aiResponse.isNotEmpty && !_isLoading) ...[
+                      const SizedBox(width: 10),
+                      ElevatedButton(
+                        onPressed: _resetChat,
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(45, 45),
+                          padding: EdgeInsets.zero,
+                          backgroundColor: Colors.white70,
+                          foregroundColor: Colors.black87,
+                        ),
+                        child: const Icon(Icons.refresh),
+                      ),
+                    ]
+                  ],
                 ),
                 const SizedBox(height: 20),
                 Expanded(
