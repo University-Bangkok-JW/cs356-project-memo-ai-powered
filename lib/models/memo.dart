@@ -6,7 +6,8 @@ class Memo {
   final String contents;
   final String? dateTarget; // Target date for the memo or schedule
   final String? tag;
-  final String? location;
+  final String? location; // Saved location (GPS)
+  final String? locationTarget; // Booking/Target location
   final String? createdAt;
 
   Memo({
@@ -16,6 +17,7 @@ class Memo {
     this.dateTarget,
     this.tag,
     this.location,
+    this.locationTarget,
     this.createdAt,
   });
 
@@ -27,6 +29,7 @@ class Memo {
       'date_target': dateTarget,
       'tag': tag,
       'location': location,
+      'location_target': locationTarget,
       'created_at': createdAt,
     };
   }
@@ -39,6 +42,7 @@ class Memo {
       dateTarget: map['date_target'] as String?,
       tag: map['tag'] as String?,
       location: map['location'] as String?,
+      locationTarget: map['location_target'] as String?,
       createdAt: map['created_at'] as String?,
     );
   }
@@ -50,7 +54,7 @@ class Memo {
     return await db.insert('memos', memo.toMap());
   }
 
-  static Future<int> update(int id, String contents, String? dateTarget, String? tag, String? location) async {
+  static Future<int> update(int id, String contents, String? dateTarget, String? tag, String? location, String? locationTarget) async {
     final db = await DatabaseHelper.instance.database;
     return await db.update(
       'memos',
@@ -59,6 +63,7 @@ class Memo {
         'date_target': dateTarget,
         'tag': tag,
         'location': location,
+        'location_target': locationTarget,
       },
       where: 'id = ?',
       whereArgs: [id],

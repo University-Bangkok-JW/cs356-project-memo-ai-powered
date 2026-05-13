@@ -9,7 +9,7 @@ import '../models/platform.dart';
 import '../models/ai_model.dart';
 import '../models/user_api_key.dart';
 import '../models/deepseek_response.dart';
-import '../models/geo_location.dart'; // Added GeoLocation model import
+import '../screens/geo_location.dart'; // Added GeoLocation model import
 import 'login_screen.dart';
 
 class MemoScreen extends StatefulWidget {
@@ -28,6 +28,7 @@ class MemoScreen extends StatefulWidget {
 
 class _MemoScreenState extends State<MemoScreen> {
   final _contentController = TextEditingController();
+  final _locationTargetController = TextEditingController();
   DateTime? _selectedDate;
 
   // Variables to handle edit state
@@ -38,7 +39,7 @@ class _MemoScreenState extends State<MemoScreen> {
 
   // New Features Variables
   String? _selectedTag;
-  String? _location;
+  String? _location; // Saved Location
   bool _isProcessingAI = false;
 
   // Added 'AI Gen' as the first option
@@ -59,6 +60,7 @@ class _MemoScreenState extends State<MemoScreen> {
       _contentController.text = _originalText;
       _selectedTag = widget.existingMemo!.tag;
       _location = widget.existingMemo!.location;
+      _locationTargetController.text = widget.existingMemo!.locationTarget ?? '';
 
       if (widget.existingMemo!.dateTarget != null) {
         _originalDate = DateTime.tryParse(widget.existingMemo!.dateTarget!);
@@ -74,6 +76,7 @@ class _MemoScreenState extends State<MemoScreen> {
   @override
   void dispose() {
     _contentController.dispose();
+    _locationTargetController.dispose();
     super.dispose();
   }
 
@@ -196,6 +199,7 @@ class _MemoScreenState extends State<MemoScreen> {
       _contentController.text = _originalText;
       _selectedDate = _originalDate;
       _selectedTag = widget.existingMemo!.tag;
+      _locationTargetController.text = widget.existingMemo!.locationTarget ?? '';
     });
   }
 
@@ -223,6 +227,8 @@ class _MemoScreenState extends State<MemoScreen> {
       }
     }
 
+    String? locationTarget = _locationTargetController.text.trim().isNotEmpty ? _locationTargetController.text.trim() : null;
+
     if (!_isNewMemo) {
       await Memo.update(
         widget.existingMemo!.id!,
@@ -230,6 +236,7 @@ class _MemoScreenState extends State<MemoScreen> {
         _selectedDate?.toIso8601String().substring(0, 10),
         _selectedTag,
         _location,
+        locationTarget,
       );
     } else {
       final newMemo = Memo(
@@ -238,6 +245,7 @@ class _MemoScreenState extends State<MemoScreen> {
         dateTarget: _selectedDate?.toIso8601String().substring(0, 10),
         tag: _selectedTag,
         location: _location,
+        locationTarget: locationTarget,
         createdAt: DateTime.now().toIso8601String(),
       );
       await Memo.insert(newMemo);
@@ -305,13 +313,13 @@ class _MemoScreenState extends State<MemoScreen> {
                       ),
                       const SizedBox(height: 12),
 
-                      // Bottom Tools Area (Under Memo Details)
+                      // Upper Row: Tags and Grammar Tool
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           // Tag Selector
                           Expanded(
-                            flex: 4,
+                            flex: 1,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -354,37 +362,10 @@ class _MemoScreenState extends State<MemoScreen> {
                           ),
                           const SizedBox(width: 8),
 
-                          // Location Display
-                          Expanded(
-                            flex: 3,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.3),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(Icons.location_on, color: Colors.redAccent, size: 20),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _location ?? "No Loc",
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-
                           // Fix Grammar Button
-                          if (_isEditMode) ...[
-                            const SizedBox(width: 8),
+                          if (_isEditMode)
                             Expanded(
-                              flex: 4,
+                              flex: 1,
                               child: ElevatedButton(
                                 onPressed: _isProcessingAI ? null : _fixGrammar,
                                 style: ElevatedButton.styleFrom(
@@ -395,8 +376,71 @@ class _MemoScreenState extends State<MemoScreen> {
                                     ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                                     : const Text("Fix Grammar", style: TextStyle(fontSize: 12), textAlign: TextAlign.center),
                               ),
+                            )
+                          else
+                            const Spacer(flex: 1),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Lower Row: Locations (Saved & Target)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Saved Location Display
+                          Expanded(
+                            flex: 1,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.3),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(Icons.gps_fixed, color: Colors.redAccent, size: 16),
+                                  const SizedBox(height: 4),
+                                  const Text("Saved Location", style: TextStyle(fontSize: 10, color: Colors.black54)),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _location ?? "No Loc",
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ],
+                          ),
+                          const SizedBox(width: 8),
+
+                          // Booking/Target Location Input
+                          Expanded(
+                            flex: 1,
+                            child: TextField(
+                              controller: _locationTargetController,
+                              readOnly: !_isEditMode || _isProcessingAI,
+                              style: const TextStyle(fontSize: 14),
+                              decoration: InputDecoration(
+                                labelText: 'Booking Location',
+                                hintText: 'Where to book?',
+                                prefixIcon: const Icon(Icons.location_on, size: 20),
+                                contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                                fillColor: Colors.white.withValues(alpha: 0.5),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.8)),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.8)),
+                                ),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ],

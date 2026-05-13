@@ -152,9 +152,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(memo.createdAt ?? '', style: const TextStyle(color: Colors.black54, fontSize: 12)),
-                            if (memo.tag != null || memo.location != null)
+                            if (memo.tag != null || memo.location != null || memo.locationTarget != null)
                               Text(
-                                'Tag: ${memo.tag ?? 'Auto'} | Loc: ${memo.location ?? 'N/A'}',
+                                'Tag: ${memo.tag ?? 'Auto'} | Loc: ${memo.location ?? 'N/A'}${memo.locationTarget != null ? ' -> Target: ${memo.locationTarget}' : ''}',
                                 style: const TextStyle(color: Colors.black87, fontSize: 11, fontWeight: FontWeight.bold),
                               ),
                           ],

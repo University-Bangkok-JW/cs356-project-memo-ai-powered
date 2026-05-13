@@ -11,7 +11,7 @@ class DatabaseHelper {
   /// Gets the singleton database instance, initializing it if it hasn't been already.
   Future<Database> get database async {
     if (_database != null) return _database!;
-    // Increased version to 2 to trigger onUpgrade
+    // Increased version to 3 to trigger onUpgrade for location_target
     _database = await _initDB('app_database.db');
     return _database!;
   }
@@ -20,7 +20,7 @@ class DatabaseHelper {
   Future<Database> _initDB(String filePath) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, filePath);
-    return await openDatabase(path, version: 2, onCreate: _createDB, onUpgrade: _upgradeDB);
+    return await openDatabase(path, version: 3, onCreate: _createDB, onUpgrade: _upgradeDB);
   }
 
   /// Handles database schema upgrades
@@ -28,6 +28,9 @@ class DatabaseHelper {
     if (oldVersion < 2) {
       await db.execute('ALTER TABLE memos ADD COLUMN tag TEXT');
       await db.execute('ALTER TABLE memos ADD COLUMN location TEXT');
+    }
+    if (oldVersion < 3) {
+      await db.execute('ALTER TABLE memos ADD COLUMN location_target TEXT');
     }
   }
 
@@ -52,6 +55,7 @@ class DatabaseHelper {
         date_target TEXT,
         tag TEXT,
         location TEXT,
+        location_target TEXT,
         created_at TEXT,
         FOREIGN KEY (user_id) REFERENCES users (id)
       )
