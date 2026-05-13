@@ -3,9 +3,10 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:ui'; // Required for ImageFilter
 import '../models/memo.dart';
+import '../models/deepseek_response.dart';
 import '../database_helper.dart';
 import '../ai_tools.dart';
-import 'login_screen.dart';
+import '../utils/logout.dart';
 
 class AiScreen extends StatefulWidget {
   final List<Memo> selectedMemos;
@@ -150,19 +151,22 @@ class _AiScreenState extends State<AiScreen> {
 
       if (response.statusCode == 200) {
         var data = jsonDecode(utf8.decode(response.bodyBytes));
-        String content = data['choices'][0]['message']['content'];
+        var dsResponse = DeepseekResponse.fromJson(data);
+        
+        if (dsResponse.choices.isNotEmpty) {
+          String content = dsResponse.choices[0].message.content ?? '';
+          content = content.replaceAll(RegExp(r'```json|```'), '').trim();
 
-        content = content.replaceAll(RegExp(r'```json|```'), '').trim();
-
-        try {
-          List<dynamic> parsed = jsonDecode(content);
-          if (mounted) {
-            setState(() {
-              _dynamicPrompts = parsed.map((e) => e.toString()).toList();
-            });
+          try {
+            List<dynamic> parsed = jsonDecode(content);
+            if (mounted) {
+              setState(() {
+                _dynamicPrompts = parsed.map((e) => e.toString()).toList();
+              });
+            }
+          } catch (e) {
+            debugPrint("JSON parsing failed for AI prompts: $e");
           }
-        } catch (e) {
-          debugPrint("JSON parsing failed for AI prompts: $e");
         }
       }
     } catch (e) {
@@ -253,27 +257,36 @@ class _AiScreenState extends State<AiScreen> {
       }
 
       var data = jsonDecode(utf8.decode(response.bodyBytes));
-      Map<String, dynamic> assistantMessage = data['choices'][0]['message'] as Map<String, dynamic>;
+      var dsResponse = DeepseekResponse.fromJson(data);
+      
+      if (dsResponse.choices.isEmpty) {
+        if (mounted) setState(() => _aiResponse = "No response content.");
+        return;
+      }
 
-      if (assistantMessage['tool_calls'] != null) {
+      var assistantMessageObj = dsResponse.choices[0].message;
+
+      if (assistantMessageObj.toolCalls != null && assistantMessageObj.toolCalls!.isNotEmpty) {
         if (mounted) setState(() => _aiResponse = "Searching your records...");
 
-        messages.add(assistantMessage);
+        // Add the assistant's tool call request message back to the conversation
+        messages.add(assistantMessageObj.toJson());
 
-        for (var toolCall in assistantMessage['tool_calls']) {
-          String funcName = toolCall['function']['name'] as String;
-          String funcArgs = toolCall['function']['arguments'] ?? '{}';
+        for (var toolCall in assistantMessageObj.toolCalls!) {
+          String funcName = toolCall.function.name;
+          String funcArgs = toolCall.function.arguments;
 
           String toolResult = await AiTools.executeToolCall(widget.currentUserId, funcName, funcArgs);
 
           messages.add({
             "role": "tool",
-            "tool_call_id": toolCall['id'],
+            "tool_call_id": toolCall.id,
             "name": funcName,
             "content": toolResult
           });
         }
 
+        // Send back the function results
         response = await http.post(
           Uri.parse(endpoint),
           headers: {
@@ -289,9 +302,13 @@ class _AiScreenState extends State<AiScreen> {
 
         if (response.statusCode == 200) {
           data = jsonDecode(utf8.decode(response.bodyBytes));
+          var followUpResponse = DeepseekResponse.fromJson(data);
+          
           if (mounted) {
             setState(() {
-              _aiResponse = data['choices'][0]['message']['content'];
+              _aiResponse = followUpResponse.choices.isNotEmpty 
+                  ? (followUpResponse.choices[0].message.content ?? "No content generated") 
+                  : "No response content.";
             });
           }
         } else {
@@ -300,7 +317,7 @@ class _AiScreenState extends State<AiScreen> {
       } else {
         if (mounted) {
           setState(() {
-            _aiResponse = assistantMessage['content'] ?? "No response content.";
+            _aiResponse = assistantMessageObj.content ?? "No response content.";
           });
         }
       }
@@ -353,7 +370,7 @@ class _AiScreenState extends State<AiScreen> {
           actions: [
             IconButton(
               icon: const Icon(Icons.logout),
-              onPressed: () => Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false),
+              onPressed: () => logoutUser(context),
             )
           ],
         ),

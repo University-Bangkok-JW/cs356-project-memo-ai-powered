@@ -87,7 +87,7 @@ class _MemoScreenState extends State<MemoScreen> {
         'memos',
         {
           'contents': _contentController.text.trim(),
-          'date_target': _selectedDate != null ? _selectedDate!.toIso8601String().substring(0, 10) : null,
+          'date_target': _selectedDate?.toIso8601String().substring(0, 10),
         },
         where: 'id = ?',
         whereArgs: [widget.existingMemo!.id],
@@ -96,7 +96,7 @@ class _MemoScreenState extends State<MemoScreen> {
       final newMemo = Memo(
         userId: widget.currentUserId,
         contents: _contentController.text.trim(),
-        dateTarget: _selectedDate != null ? _selectedDate!.toIso8601String().substring(0, 10) : null,
+        dateTarget: _selectedDate?.toIso8601String().substring(0, 10),
         createdAt: DateTime.now().toIso8601String(),
       );
       await db.insert('memos', newMemo.toMap());

@@ -32,7 +32,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   // Check if the Cloud API is reachable
   Future<void> _checkCloudStatus() async {
     try {
-      final response = await http.get(
+      await http.get(
         Uri.parse('https://cs356.azurewebsites.net'),
       ).timeout(const Duration(seconds: 3));
 
