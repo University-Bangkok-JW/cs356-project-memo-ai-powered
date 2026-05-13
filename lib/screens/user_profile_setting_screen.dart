@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'dart:ui'; // Required for ImageFilter
 import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
 import '../database_helper.dart';
 import 'login_screen.dart';
 
@@ -83,15 +84,58 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(
             onPressed: () async {
-              var bytes = utf8.encode(_passwordController.text);
-              var digest = sha256.convert(bytes).toString();
+              String inputPwd = _passwordController.text;
+              if (inputPwd.isEmpty) return;
 
               final db = await DatabaseHelper.instance.database;
-              final result = await db.query('users', where: 'id = ? AND pwd_hash = ?', whereArgs: [widget.currentUserId, digest]);
+              final userMaps = await db.query('users', where: 'id = ?', whereArgs: [widget.currentUserId]);
+
+              if (userMaps.isEmpty) return;
+
+              String pwdHash = userMaps.first['pwd_hash'] as String;
+              String email = userMaps.first['email'] as String;
+
+              bool isPasswordCorrect = false;
+
+              // Check if user is managed by Cloud API
+              if (pwdHash == 'API_MANAGED_ACCOUNT') {
+                try {
+                  final url = Uri.parse('https://cs356.azurewebsites.net/api/account/v1/login');
+                  final response = await http.post(
+                    url,
+                    headers: {'Content-Type': 'application/json'},
+                    body: jsonEncode({
+                      'email': email,
+                      'password': inputPwd
+                    }),
+                  ).timeout(const Duration(seconds: 10));
+
+                  if (response.statusCode == 200) {
+                    final data = jsonDecode(response.body);
+                    if (data['is_success'] == true) {
+                      isPasswordCorrect = true;
+                    }
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Cloud unavailable! Cannot verify password.'), backgroundColor: Colors.red)
+                    );
+                  }
+                  return;
+                }
+              } else {
+                // Local SQLite verification fallback
+                var bytes = utf8.encode(inputPwd);
+                var digest = sha256.convert(bytes).toString();
+                if (digest == pwdHash) {
+                  isPasswordCorrect = true;
+                }
+              }
 
               if (!context.mounted) return;
 
-              if (result.isNotEmpty) {
+              if (isPasswordCorrect) {
                 Navigator.pop(context);
                 onConfirm();
               } else {

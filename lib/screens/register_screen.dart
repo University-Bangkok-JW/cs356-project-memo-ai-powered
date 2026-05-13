@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
-import 'dart:ui'; // Required for ImageFilter
+import 'dart:ui';
 import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
 import '../database_helper.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -15,9 +16,39 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _pwdController = TextEditingController();
 
-  String _name = '';
+  String _studentId = '';
+  String _firstName = '';
+  String _lastName = '';
   String _email = '';
   bool _isLoading = false;
+  bool _isCloudAvailable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkCloudStatus();
+  }
+
+  // Check if the Cloud API is reachable
+  Future<void> _checkCloudStatus() async {
+    try {
+      final response = await http.get(
+        Uri.parse('https://cs356.azurewebsites.net'),
+      ).timeout(const Duration(seconds: 3));
+
+      if (mounted) {
+        setState(() {
+          _isCloudAvailable = true;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isCloudAvailable = false;
+        });
+      }
+    }
+  }
 
   Future<void> _handleRegister() async {
     if (_formKey.currentState!.validate()) {
@@ -26,79 +57,114 @@ class _RegisterScreenState extends State<RegisterScreen> {
         _isLoading = true;
       });
 
-      final db = await DatabaseHelper.instance.database;
-      String lowerName = _name.trim().toLowerCase();
-      String lowerEmail = _email.trim().toLowerCase();
+      // Re-verify cloud status just before attempting to register
+      await _checkCloudStatus();
 
-      final existingName = await db.query(
-        'users',
-        where: 'name_display = ?',
-        whereArgs: [lowerName],
-      );
-
-      if (existingName.isNotEmpty) {
-        setState(() {
-          _isLoading = false;
-        });
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text('Name/User ID already exists! Please choose another.'),
-                backgroundColor: Colors.red
-            ),
-          );
+      if (_isCloudAvailable) {
+        try {
+          await _performApiRegister();
+        } catch (e) {
+          // Fallback to local registration if API throws an exception
+          await _performLocalRegister();
         }
-        return;
+      } else {
+        // Perform local registration if cloud is offline
+        await _performLocalRegister();
       }
-
-      final existingEmail = await db.query(
-        'users',
-        where: 'email = ?',
-        whereArgs: [lowerEmail],
-      );
-
-      if (existingEmail.isNotEmpty) {
-        setState(() {
-          _isLoading = false;
-        });
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text('Email already exists! Please use another email.'),
-                backgroundColor: Colors.red
-            ),
-          );
-        }
-        return;
-      }
-
-      String now = DateTime.now().toIso8601String();
-
-      // Hash the password using SHA-256 for security
-      var bytes = utf8.encode(_pwdController.text);
-      var hashedPwd = sha256.convert(bytes).toString();
-
-      await db.insert('users', {
-        'name_display': lowerName,
-        'pwd_hash': hashedPwd,
-        'email': lowerEmail,
-        'created_at': now,
-        'updated_at': now,
-      });
-
-      setState(() {
-        _isLoading = false;
-      });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Registration successful! Please login.'),
-              backgroundColor: Colors.green
-          ),
-        );
-        Navigator.pop(context);
+        setState(() {
+          _isLoading = false;
+        });
       }
+    }
+  }
+
+  Future<void> _performApiRegister() async {
+    final url = Uri.parse('https://cs356.azurewebsites.net/api/account/v1/register');
+    final response = await http.post(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'studentId': _studentId.trim(),
+        'password': _pwdController.text,
+        'email': _email.trim(),
+        'firstName': _firstName.trim(),
+        'lastName': _lastName.trim()
+      }),
+    ).timeout(const Duration(seconds: 10));
+
+    if (response.statusCode == 201) {
+      _showSuccess('Registration successful via API! Please login.');
+      if (mounted) Navigator.pop(context);
+    } else if (response.statusCode == 400) {
+      final data = jsonDecode(response.body);
+      _showError(data['message'] ?? 'Email already exists or invalid data.');
+    } else {
+      _showError('Server error. Please try again.');
+    }
+  }
+
+  Future<void> _performLocalRegister() async {
+    final db = await DatabaseHelper.instance.database;
+    String lowerName = '$_firstName $_lastName'.trim().toLowerCase();
+    String lowerEmail = _email.trim().toLowerCase();
+
+    // Fallback: If names are empty due to local usage, use email prefix
+    if (lowerName.isEmpty) lowerName = lowerEmail.split('@').first;
+
+    final existingName = await db.query(
+      'users',
+      where: 'name_display = ?',
+      whereArgs: [lowerName],
+    );
+
+    if (existingName.isNotEmpty) {
+      _showError('Offline Mode: Name already exists! Please choose another.');
+      return;
+    }
+
+    final existingEmail = await db.query(
+      'users',
+      where: 'email = ?',
+      whereArgs: [lowerEmail],
+    );
+
+    if (existingEmail.isNotEmpty) {
+      _showError('Offline Mode: Email already exists! Please use another email.');
+      return;
+    }
+
+    String now = DateTime.now().toIso8601String();
+
+    var bytes = utf8.encode(_pwdController.text);
+    var hashedPwd = sha256.convert(bytes).toString();
+
+    await db.insert('users', {
+      'name_display': lowerName,
+      'pwd_hash': hashedPwd,
+      'email': lowerEmail,
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    _showSuccess('Offline Mode: Registration successful! Please login.');
+    if (mounted) Navigator.pop(context);
+  }
+
+  void _showError(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: Colors.red),
+      );
+    }
+  }
+
+  void _showSuccess(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: Colors.green),
+      );
     }
   }
 
@@ -116,6 +182,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
         extendBodyBehindAppBar: true,
         appBar: AppBar(
           title: const Text('Register'),
+          actions: [
+            if (_isCloudAvailable)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16.0),
+                child: Icon(Icons.cloud, color: Colors.blueAccent),
+              ),
+          ],
           flexibleSpace: ClipRect(
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
@@ -144,9 +217,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         const Icon(Icons.person_add_alt_1, size: 64, color: Colors.black54),
                         const SizedBox(height: 20),
                         TextFormField(
-                          decoration: const InputDecoration(labelText: 'Name / User ID (Must be unique)'),
-                          validator: (value) => value!.isEmpty ? 'Name cannot be empty' : null,
-                          onSaved: (val) => _name = val!,
+                          decoration: const InputDecoration(labelText: 'Student ID'),
+                          validator: (value) => value!.isEmpty ? 'Student ID cannot be empty' : null,
+                          onSaved: (val) => _studentId = val!,
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          decoration: const InputDecoration(labelText: 'First Name'),
+                          validator: (value) => value!.isEmpty ? 'First Name cannot be empty' : null,
+                          onSaved: (val) => _firstName = val!,
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          decoration: const InputDecoration(labelText: 'Last Name'),
+                          validator: (value) => value!.isEmpty ? 'Last Name cannot be empty' : null,
+                          onSaved: (val) => _lastName = val!,
                         ),
                         const SizedBox(height: 16),
                         TextFormField(
