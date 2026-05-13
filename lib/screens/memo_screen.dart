@@ -9,6 +9,7 @@ import '../models/platform.dart';
 import '../models/ai_model.dart';
 import '../models/user_api_key.dart';
 import '../models/deepseek_response.dart';
+import '../models/geo_location.dart'; // Added GeoLocation model import
 import 'login_screen.dart';
 
 class MemoScreen extends StatefulWidget {
@@ -40,7 +41,12 @@ class _MemoScreenState extends State<MemoScreen> {
   String? _location;
   bool _isProcessingAI = false;
 
-  final List<String> _availableTags = ['Work', 'Personal', 'Ideas', 'Shopping', 'Spend', 'Revenue', 'Urgent', 'In Progress', 'Finance', 'Health', 'Learning', 'Meeting', 'Other'];
+  // Added 'AI Gen' as the first option
+  final List<String> _availableTags = [
+    'AI Gen', 'Work', 'Personal', 'Ideas', 'Shopping', 'Spend',
+    'Revenue', 'Urgent', 'In Progress', 'Finance',
+    'Health', 'Learning', 'Meeting', 'Other'
+  ];
 
   @override
   void initState() {
@@ -71,7 +77,7 @@ class _MemoScreenState extends State<MemoScreen> {
     super.dispose();
   }
 
-  /// Fetches the user's current location automatically.
+  /// Fetches the user's current location automatically using the GeoLocation model.
   Future<void> _fetchLocation() async {
     bool serviceEnabled;
     LocationPermission permission;
@@ -91,7 +97,9 @@ class _MemoScreenState extends State<MemoScreen> {
       Position position = await Geolocator.getCurrentPosition();
       if (mounted) {
         setState(() {
-          _location = "${position.latitude.toStringAsFixed(4)}, ${position.longitude.toStringAsFixed(4)}";
+          // Utilizing the newly created GeoLocation model
+          GeoLocation geoLoc = GeoLocation(latitude: position.latitude, longitude: position.longitude);
+          _location = geoLoc.toString();
         });
       }
     } catch (e) {
@@ -148,6 +156,7 @@ class _MemoScreenState extends State<MemoScreen> {
   }
 
   /// Asks AI to fix the grammar of the current text.
+  /// This is ONLY triggered when the user explicitly clicks the "Fix Grammar" button.
   Future<void> _fixGrammar() async {
     if (_contentController.text.trim().isEmpty) return;
     setState(() => _isProcessingAI = true);
@@ -190,20 +199,25 @@ class _MemoScreenState extends State<MemoScreen> {
     });
   }
 
+  /// Saves the memo to the database.
+  /// It DOES NOT auto-fix the grammar of the user's input.
+  /// It only uses AI to auto-tag the memo if the tag is null OR 'AI Gen' is selected.
   Future<void> _saveMemo() async {
     if (_contentController.text.trim().isEmpty) return;
 
     setState(() => _isProcessingAI = true);
 
-    // AI Auto Tagging if none is selected
-    if (_selectedTag == null) {
-      String prompt = "Categorize the following text into exactly ONE of these tags: Work, Personal, Ideas, Shopping, Other. Respond ONLY with the exact tag name, nothing else:\n\n${_contentController.text}";
+    // AI Auto Tagging if none is selected or explicit 'AI Gen' is requested
+    if (_selectedTag == null || _selectedTag == 'AI Gen') {
+      // Exclude 'AI Gen' from the prompt choices so the AI picks a real category
+      List<String> assignableTags = _availableTags.where((t) => t != 'AI Gen').toList();
+      String prompt = "Categorize the following text into exactly ONE of these tags: ${assignableTags.join(', ')}. Respond ONLY with the exact tag name, nothing else:\n\n${_contentController.text}";
       String? aiTag = await _callAI(prompt);
 
       if (aiTag != null) {
-        String cleanedTag = aiTag.replaceAll(RegExp(r'[^a-zA-Z]'), '').trim();
-        // Fallback to 'Other' if AI hallucinates
-        _selectedTag = _availableTags.contains(cleanedTag) ? cleanedTag : 'Other';
+        String cleanedTag = aiTag.replaceAll(RegExp(r'[^a-zA-Z\s]'), '').trim();
+        // Fallback to 'Other' if AI hallucinates an unknown category
+        _selectedTag = assignableTags.contains(cleanedTag) ? cleanedTag : 'Other';
       } else {
         _selectedTag = 'Other';
       }
@@ -326,7 +340,7 @@ class _MemoScreenState extends State<MemoScreen> {
                                     ),
                                   ),
                                 ),
-                                if (_isEditMode && _selectedTag == null)
+                                if (_isEditMode && (_selectedTag == null || _selectedTag == 'AI Gen'))
                                   const Padding(
                                     padding: EdgeInsets.only(top: 4.0),
                                     child: Text(
@@ -430,7 +444,7 @@ class _MemoScreenState extends State<MemoScreen> {
                   ElevatedButton(
                     onPressed: _isProcessingAI ? null : _saveMemo,
                     style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
-                    child: _isProcessingAI ? const Text('Processing...') : const Text('Save'),
+                    child: _isProcessingAI ? const Text('Saving...') : const Text('Save'),
                   )
                 else if (!_isEditMode)
                   ElevatedButton(
@@ -453,7 +467,7 @@ class _MemoScreenState extends State<MemoScreen> {
                         child: ElevatedButton(
                           onPressed: _isProcessingAI ? null : _saveMemo,
                           style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
-                          child: _isProcessingAI ? const Text('Processing...') : const Text('Save'),
+                          child: _isProcessingAI ? const Text('Saving...') : const Text('Save'),
                         ),
                       ),
                     ],
