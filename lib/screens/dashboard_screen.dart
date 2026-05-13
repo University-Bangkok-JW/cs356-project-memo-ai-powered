@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:ui'; // Required for ImageFilter
 import '../models/memo.dart';
-import '../database_helper.dart';
 import 'memo_screen.dart' as memo_page;
 import 'ai_screen.dart';
 import 'user_profile_screen.dart';
@@ -50,24 +49,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
 
     try {
-      final db = await DatabaseHelper.instance.database;
       final offset = _currentPage * _pageSize;
-      final maps = await db.query(
-        'memos',
-        where: 'user_id = ?',
-        whereArgs: [widget.currentUserId],
-        orderBy: 'created_at DESC',
-        limit: _pageSize,
-        offset: offset,
-      );
-
-      final fetched = maps.map((m) => Memo(
-        id: m['id'] as int,
-        userId: m['user_id'] as int,
-        contents: m['contents'] as String,
-        dateTarget: m['date_target'] as String?,
-        createdAt: m['created_at'] as String?,
-      )).toList();
+      final fetched = await Memo.getDashboardMemos(widget.currentUserId, _pageSize, offset);
 
       if (!mounted) return;
 

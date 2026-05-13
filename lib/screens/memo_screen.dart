@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'dart:ui'; // Required for ImageFilter
-import '../database_helper.dart';
 import '../models/memo.dart';
 import 'login_screen.dart';
 
@@ -80,17 +79,11 @@ class _MemoScreenState extends State<MemoScreen> {
   Future<void> _saveMemo() async {
     if (_contentController.text.trim().isEmpty) return;
 
-    final db = await DatabaseHelper.instance.database;
-
     if (!_isNewMemo) {
-      await db.update(
-        'memos',
-        {
-          'contents': _contentController.text.trim(),
-          'date_target': _selectedDate?.toIso8601String().substring(0, 10),
-        },
-        where: 'id = ?',
-        whereArgs: [widget.existingMemo!.id],
+      await Memo.update(
+        widget.existingMemo!.id!,
+        _contentController.text.trim(),
+        _selectedDate?.toIso8601String().substring(0, 10),
       );
     } else {
       final newMemo = Memo(
@@ -99,7 +92,7 @@ class _MemoScreenState extends State<MemoScreen> {
         dateTarget: _selectedDate?.toIso8601String().substring(0, 10),
         createdAt: DateTime.now().toIso8601String(),
       );
-      await db.insert('memos', newMemo.toMap());
+      await Memo.insert(newMemo);
     }
 
     if (mounted) Navigator.pop(context, true);

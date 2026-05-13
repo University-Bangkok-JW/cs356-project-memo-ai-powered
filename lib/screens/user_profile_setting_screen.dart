@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:ui'; // Required for ImageFilter
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
-import '../database_helper.dart';
+import '../models/user_model.dart';
+import '../models/platform.dart';
+import '../models/user_api_key.dart';
 import 'login_screen.dart';
 
 class UserProfileSettingScreen extends StatefulWidget {
@@ -21,7 +23,7 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
 
   String _existingName = '';
   String _existingEmail = '';
-  List<Map<String, dynamic>> _platforms = [];
+  List<Platform> _platforms = [];
   final Map<String, TextEditingController> _apiKeyControllers = {};
   final Map<String, bool> _isKeyEditable = {};
   bool _isLoading = true;
@@ -33,24 +35,22 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
   }
 
   Future<void> _loadData() async {
-    final db = await DatabaseHelper.instance.database;
-    final userMaps = await db.query('users', where: 'id = ?', whereArgs: [widget.currentUserId]);
-
-    if (userMaps.isNotEmpty) {
-      _existingName = userMaps.first['name_display'] as String;
-      _existingEmail = userMaps.first['email'] as String;
+    final user = await UserModel.findById(widget.currentUserId);
+    if (user != null) {
+      _existingName = user.nameDisplay;
+      _existingEmail = user.email;
     }
 
-    final platforms = await db.query('platforms');
-    final apiKeys = await db.query('user_api_keys', where: 'user_id = ?', whereArgs: [widget.currentUserId]);
+    final platforms = await Platform.getAll();
+    final apiKeys = await UserApiKey.getAllForUser(widget.currentUserId);
 
     Map<String, String> existingKeys = {};
-    for (var row in apiKeys) {
-      existingKeys[row['platform_id'] as String] = row['token_hash'] as String;
+    for (var apiKey in apiKeys) {
+      existingKeys[apiKey.platformId] = apiKey.tokenHash;
     }
 
     for (var p in platforms) {
-      String pId = p['id'] as String;
+      String pId = p.id;
       bool hasKey = existingKeys.containsKey(pId);
       _apiKeyControllers[pId] = TextEditingController(
           text: hasKey ? '*' * 30 : ''
@@ -87,14 +87,11 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
               String inputPwd = _passwordController.text;
               if (inputPwd.isEmpty) return;
 
-              final db = await DatabaseHelper.instance.database;
-              final userMaps = await db.query('users', where: 'id = ?', whereArgs: [widget.currentUserId]);
+              final user = await UserModel.findById(widget.currentUserId);
+              if (user == null) return;
 
-              if (userMaps.isEmpty) return;
-
-              String pwdHash = userMaps.first['pwd_hash'] as String;
-              String email = userMaps.first['email'] as String;
-
+              String pwdHash = user.pwdHash;
+              String email = user.email;
               bool isPasswordCorrect = false;
 
               // Check if user is managed by Cloud API
@@ -152,19 +149,13 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
   }
 
   Future<void> _savePersonalInfo() async {
-    final db = await DatabaseHelper.instance.database;
     String now = DateTime.now().toIso8601String();
-
     String finalName = _nameController.text.trim().isNotEmpty ? _nameController.text.trim().toLowerCase() : _existingName;
     String finalEmail = _emailController.text.trim().isNotEmpty ? _emailController.text.trim().toLowerCase() : _existingEmail;
 
     if (_nameController.text.trim().isNotEmpty || _emailController.text.trim().isNotEmpty) {
-      final checkUser = await db.query(
-        'users',
-        where: '(email = ? OR name_display = ?) AND id != ?',
-        whereArgs: [finalEmail, finalName, widget.currentUserId],
-      );
-      if (checkUser.isNotEmpty) {
+      bool duplicate = await UserModel.checkDuplicateForUpdate(finalEmail, finalName, widget.currentUserId);
+      if (duplicate) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Error: Name/User ID or Email already exists!'),
@@ -175,16 +166,7 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
       }
     }
 
-    await db.update(
-      'users',
-      {
-        'name_display': finalName,
-        'email': finalEmail,
-        'updated_at': now,
-      },
-      where: 'id = ?',
-      whereArgs: [widget.currentUserId],
-    );
+    await UserModel.updateInfo(widget.currentUserId, finalName, finalEmail, now);
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Personal info updated successfully!')));
@@ -193,33 +175,11 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
   }
 
   Future<void> _saveApiKeys() async {
-    final db = await DatabaseHelper.instance.database;
-    String now = DateTime.now().toIso8601String();
-
     for (var pId in _apiKeyControllers.keys) {
       if (_isKeyEditable[pId] == true) {
         String newKey = _apiKeyControllers[pId]!.text.trim();
         if (newKey.isNotEmpty && newKey != '*' * 30) {
-          final existing = await db.query('user_api_keys', where: 'user_id = ? AND platform_id = ?', whereArgs: [widget.currentUserId, pId]);
-
-          if (existing.isEmpty) {
-            await db.insert('user_api_keys', {
-              'user_id': widget.currentUserId,
-              'platform_id': pId,
-              'token_hash': newKey,
-              'created_at': now,
-            });
-          } else {
-            await db.update(
-              'user_api_keys',
-              {
-                'token_hash': newKey,
-                'updated_at': now,
-              },
-              where: 'user_id = ? AND platform_id = ?',
-              whereArgs: [widget.currentUserId, pId],
-            );
-          }
+          await UserApiKey.save(widget.currentUserId, pId, newKey);
         }
       }
     }
@@ -328,8 +288,8 @@ class _UserProfileSettingScreenState extends State<UserProfileSettingScreen> {
                     const Text('API Keys', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 16),
                     ..._platforms.map((p) {
-                      String pId = p['id'] as String;
-                      String pName = p['name_display'] as String;
+                      String pId = p.id;
+                      String pName = p.nameDisplay;
                       bool isEditable = _isKeyEditable[pId] ?? false;
 
                       return Padding(

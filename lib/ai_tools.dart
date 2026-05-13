@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'database_helper.dart';
+import 'models/memo.dart';
 
 class AiTools {
   static final List<Map<String, dynamic>> availableTools = [
@@ -87,75 +87,48 @@ class AiTools {
 
   /// Retrieves the user's schedule records that fall within the specified target start and end dates.
   static Future<String> _getUserSchedule({required int userId, required String startDate, required String endDate}) async {
-    final db = await DatabaseHelper.instance.database;
-    final List<Map<String, dynamic>> results = await db.query(
-      'memos',
-      where: 'user_id = ? AND date_target BETWEEN ? AND ?',
-      whereArgs: [userId, startDate, endDate],
-      orderBy: 'date_target ASC',
-    );
-    if (results.isEmpty) return "empty (No schedules found)";
+    final memos = await Memo.getUserSchedule(userId, startDate, endDate);
+    if (memos.isEmpty) return "empty (No schedules found)";
     StringBuffer buffer = StringBuffer();
-    for (var row in results) {
-      buffer.writeln("[Target Date: ${row['date_target']}] Schedule: ${row['contents']}");
+    for (var m in memos) {
+      buffer.writeln("[Target Date: ${m.dateTarget}] Schedule: ${m.contents}");
     }
     return buffer.toString();
   }
 
   /// Retrieves the memos written by the user within the specified creation date range.
   static Future<String> _getWrittenMemos({required int userId, required String startDate, required String endDate}) async {
-    final db = await DatabaseHelper.instance.database;
-    final List<Map<String, dynamic>> results = await db.query(
-      'memos',
-      where: 'user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?',
-      whereArgs: [userId, startDate, endDate],
-      orderBy: 'created_at ASC',
-    );
-    if (results.isEmpty) return "empty (No memos written on this date)";
+    final memos = await Memo.getWrittenMemos(userId, startDate, endDate);
+    if (memos.isEmpty) return "empty (No memos written on this date)";
     StringBuffer buffer = StringBuffer();
-    for (var row in results) {
-      String createdDate = (row['created_at'] as String).substring(0, 10);
-      buffer.writeln("[Written On: $createdDate] Memo: ${row['contents']}");
+    for (var m in memos) {
+      String createdDate = (m.createdAt ?? '').substring(0, 10);
+      buffer.writeln("[Written On: $createdDate] Memo: ${m.contents}");
     }
     return buffer.toString();
   }
 
   /// Retrieves up to 100 of the user's most recent memos from the database.
   static Future<String> _getAllMemos({required int userId}) async {
-    final db = await DatabaseHelper.instance.database;
-    final List<Map<String, dynamic>> results = await db.query(
-      'memos',
-      where: 'user_id = ?',
-      whereArgs: [userId],
-      orderBy: 'created_at DESC',
-      limit: 100,
-    );
-    if (results.isEmpty) return "empty (The database has no memos)";
+    final memos = await Memo.getAllMemos(userId);
+    if (memos.isEmpty) return "empty (The database has no memos)";
     StringBuffer buffer = StringBuffer();
-    for (var row in results) {
-      String createdDate = (row['created_at'] as String).substring(0, 10);
-      String targetDate = row['date_target'] ?? 'None';
-      buffer.writeln("[Written: $createdDate | Target: $targetDate] ${row['contents']}");
+    for (var m in memos) {
+      String createdDate = (m.createdAt ?? '').substring(0, 10);
+      String targetDate = m.dateTarget ?? 'None';
+      buffer.writeln("[Written: $createdDate | Target: $targetDate] ${m.contents}");
     }
     return buffer.toString();
   }
 
   /// Retrieves the memos written by the user on the specific exact dates provided in the list.
   static Future<String> _getMemosForDates({required int userId, required List<String> dates}) async {
-    if (dates.isEmpty) return "empty (No dates provided)";
-    final db = await DatabaseHelper.instance.database;
-    final placeholders = List.filled(dates.length, '?').join(', ');
-    final List<Map<String, dynamic>> results = await db.query(
-      'memos',
-      where: 'user_id = ? AND substr(created_at, 1, 10) IN ($placeholders)',
-      whereArgs: [userId, ...dates],
-      orderBy: 'created_at ASC',
-    );
-    if (results.isEmpty) return "empty (No memos found for the requested dates)";
+    final memos = await Memo.getMemosForDates(userId, dates);
+    if (memos.isEmpty) return "empty (No memos found for the requested dates)";
     StringBuffer buffer = StringBuffer();
-    for (var row in results) {
-      String createdDate = (row['created_at'] as String).substring(0, 10);
-      buffer.writeln("[Written On: $createdDate] Memo: ${row['contents']}");
+    for (var m in memos) {
+      String createdDate = (m.createdAt ?? '').substring(0, 10);
+      buffer.writeln("[Written On: $createdDate] Memo: ${m.contents}");
     }
     return buffer.toString();
   }

@@ -3,8 +3,10 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:ui'; // Required for ImageFilter
 import '../models/memo.dart';
+import '../models/platform.dart';
+import '../models/ai_model.dart';
+import '../models/user_api_key.dart';
 import '../models/deepseek_response.dart';
-import '../database_helper.dart';
 import '../ai_tools.dart';
 import '../utils/logout.dart';
 
@@ -23,8 +25,8 @@ class _AiScreenState extends State<AiScreen> {
   String _aiResponse = '';
   bool _isLoading = false;
 
-  List<Map<String, dynamic>> _platforms = [];
-  List<Map<String, dynamic>> _models = [];
+  List<Platform> _platforms = [];
+  List<AiModel> _models = [];
   String? _selectedPlatformId;
   String? _selectedModel;
 
@@ -44,21 +46,15 @@ class _AiScreenState extends State<AiScreen> {
   }
 
   Future<void> _loadUpcomingMemos() async {
-    final db = await DatabaseHelper.instance.database;
     String today = DateTime.now().toIso8601String().substring(0, 10);
     String thirtyDaysLater = DateTime.now().add(const Duration(days: 30)).toIso8601String().substring(0, 10);
 
-    final results = await db.query(
-      'memos',
-      where: 'user_id = ? AND date_target IS NOT NULL AND date_target BETWEEN ? AND ?',
-      whereArgs: [widget.currentUserId, today, thirtyDaysLater],
-      orderBy: 'date_target ASC',
-    );
+    final memos = await Memo.getUpcomingMemos(widget.currentUserId, today, thirtyDaysLater);
 
-    if (results.isNotEmpty) {
+    if (memos.isNotEmpty) {
       StringBuffer buffer = StringBuffer();
-      for (var row in results) {
-        buffer.writeln("[Target Date: ${row['date_target']}] Schedule: ${row['contents']}");
+      for (var m in memos) {
+        buffer.writeln("[Target Date: ${m.dateTarget}] Schedule: ${m.contents}");
       }
       _upcomingMemosContext = buffer.toString();
     } else {
@@ -67,30 +63,28 @@ class _AiScreenState extends State<AiScreen> {
   }
 
   Future<void> _loadPlatforms() async {
-    final db = await DatabaseHelper.instance.database;
-    final platforms = await db.query('platforms');
+    final platforms = await Platform.getAll();
 
     if (!mounted) return;
 
     setState(() {
       _platforms = platforms;
       if (_platforms.isNotEmpty) {
-        _selectedPlatformId = _platforms.first['id'] as String;
+        _selectedPlatformId = _platforms.first.id;
         _loadModels(_selectedPlatformId!);
       }
     });
   }
 
   Future<void> _loadModels(String platformId) async {
-    final db = await DatabaseHelper.instance.database;
-    final models = await db.query('models', where: 'platform_id = ? AND is_available = 1', whereArgs: [platformId]);
+    final models = await AiModel.getByPlatform(platformId);
 
     if (!mounted) return;
 
     setState(() {
       _models = models;
       if (_models.isNotEmpty) {
-        _selectedModel = _models.first['model'] as String;
+        _selectedModel = _models.first.model;
         _fetchDynamicPrompts();
       } else {
         _selectedModel = null;
@@ -116,19 +110,14 @@ class _AiScreenState extends State<AiScreen> {
     });
 
     try {
-      final db = await DatabaseHelper.instance.database;
-      final apiKeys = await db.query(
-          'user_api_keys',
-          where: 'user_id = ? AND platform_id = ?',
-          whereArgs: [widget.currentUserId, _selectedPlatformId]
-      );
+      final apiKeyModel = await UserApiKey.getByPlatform(widget.currentUserId, _selectedPlatformId!);
 
-      if (apiKeys.isEmpty) {
+      if (apiKeyModel == null) {
         if (mounted) setState(() => _isLoadingPrompts = false);
         return;
       }
 
-      String apiKey = apiKeys.first['token_hash'] as String;
+      String apiKey = apiKeyModel.tokenHash;
       String endpoint = _getApiEndpoint(_selectedPlatformId!);
 
       var response = await http.post(
@@ -194,14 +183,9 @@ class _AiScreenState extends State<AiScreen> {
       _aiResponse = "Thinking...";
     });
 
-    final db = await DatabaseHelper.instance.database;
-    final apiKeys = await db.query(
-        'user_api_keys',
-        where: 'user_id = ? AND platform_id = ?',
-        whereArgs: [widget.currentUserId, _selectedPlatformId]
-    );
+    final apiKeyModel = await UserApiKey.getByPlatform(widget.currentUserId, _selectedPlatformId!);
 
-    if (apiKeys.isEmpty) {
+    if (apiKeyModel == null) {
       if (mounted) {
         setState(() {
           _aiResponse = "Error: No API Key found for this platform. Please set it in Settings.";
@@ -211,7 +195,7 @@ class _AiScreenState extends State<AiScreen> {
       return;
     }
 
-    String apiKey = apiKeys.first['token_hash'] as String;
+    String apiKey = apiKeyModel.tokenHash;
     String today = DateTime.now().toIso8601String().substring(0, 10);
     String endpoint = _getApiEndpoint(_selectedPlatformId!);
 
@@ -387,8 +371,8 @@ class _AiScreenState extends State<AiScreen> {
                         decoration: const InputDecoration(labelText: 'Platform'),
                         initialValue: _selectedPlatformId,
                         items: _platforms.map((p) => DropdownMenuItem(
-                          value: p['id'] as String,
-                          child: Text(p['name_display'] as String),
+                          value: p.id,
+                          child: Text(p.nameDisplay),
                         )).toList(),
                         onChanged: (val) {
                           if (val != null) {
@@ -404,8 +388,8 @@ class _AiScreenState extends State<AiScreen> {
                         decoration: const InputDecoration(labelText: 'Model'),
                         initialValue: _selectedModel,
                         items: _models.map((m) => DropdownMenuItem(
-                          value: m['model'] as String,
-                          child: Text(m['model'] as String),
+                          value: m.model,
+                          child: Text(m.model),
                         )).toList(),
                         onChanged: (val) {
                           setState(() {

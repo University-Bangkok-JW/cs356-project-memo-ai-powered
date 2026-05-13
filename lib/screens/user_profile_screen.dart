@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:ui'; // Required for ImageFilter
-import '../database_helper.dart';
+import '../models/user_model.dart';
 import 'user_profile_setting_screen.dart';
 import 'login_screen.dart';
 
@@ -24,18 +24,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Future<void> _loadUserData() async {
-    final db = await DatabaseHelper.instance.database;
-    final maps = await db.query(
-      'users',
-      columns: ['name_display', 'email'],
-      where: 'id = ?',
-      whereArgs: [widget.currentUserId],
-    );
+    final user = await UserModel.findById(widget.currentUserId);
 
-    if (maps.isNotEmpty) {
+    if (user != null) {
       setState(() {
-        _name = maps.first['name_display'] as String;
-        _email = maps.first['email'] as String;
+        _name = user.nameDisplay;
+        _email = user.email;
         _isLoading = false;
       });
     } else {

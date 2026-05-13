@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:ui';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
-import '../database_helper.dart';
+import '../models/user_model.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -106,47 +106,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _performLocalRegister() async {
-    final db = await DatabaseHelper.instance.database;
     String lowerName = '$_firstName $_lastName'.trim().toLowerCase();
     String lowerEmail = _email.trim().toLowerCase();
 
     // Fallback: If names are empty due to local usage, use email prefix
     if (lowerName.isEmpty) lowerName = lowerEmail.split('@').first;
 
-    final existingName = await db.query(
-      'users',
-      where: 'name_display = ?',
-      whereArgs: [lowerName],
-    );
-
-    if (existingName.isNotEmpty) {
+    bool existingName = await UserModel.checkNameExists(lowerName);
+    if (existingName) {
       _showError('Offline Mode: Name already exists! Please choose another.');
       return;
     }
 
-    final existingEmail = await db.query(
-      'users',
-      where: 'email = ?',
-      whereArgs: [lowerEmail],
-    );
-
-    if (existingEmail.isNotEmpty) {
+    final existingEmailUser = await UserModel.findByEmail(lowerEmail);
+    if (existingEmailUser != null) {
       _showError('Offline Mode: Email already exists! Please use another email.');
       return;
     }
 
     String now = DateTime.now().toIso8601String();
-
     var bytes = utf8.encode(_pwdController.text);
     var hashedPwd = sha256.convert(bytes).toString();
 
-    await db.insert('users', {
-      'name_display': lowerName,
-      'pwd_hash': hashedPwd,
-      'email': lowerEmail,
-      'created_at': now,
-      'updated_at': now,
-    });
+    await UserModel.insert(UserModel(
+      nameDisplay: lowerName,
+      pwdHash: hashedPwd,
+      email: lowerEmail,
+      createdAt: now,
+      updatedAt: now,
+    ));
 
     _showSuccess('Offline Mode: Registration successful! Please login.');
     if (mounted) Navigator.pop(context);

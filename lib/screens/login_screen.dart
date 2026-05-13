@@ -4,7 +4,7 @@ import 'dart:ui';
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
-import '../database_helper.dart';
+import '../models/user_model.dart';
 import 'register_screen.dart';
 import 'dashboard_screen.dart';
 
@@ -100,7 +100,6 @@ class _LoginScreenState extends State<LoginScreen> {
         final profileRes = await http.get(profileUrl).timeout(const Duration(seconds: 10));
 
         int userId = -1;
-        final db = await DatabaseHelper.instance.database;
         String now = DateTime.now().toIso8601String();
 
         if (profileRes.statusCode == 200) {
@@ -111,32 +110,32 @@ class _LoginScreenState extends State<LoginScreen> {
           String nameDisplay = '$firstName $lastName'.trim();
           if (nameDisplay.isEmpty) nameDisplay = email;
 
-          final existingUser = await db.query('users', where: 'email = ?', whereArgs: [email.toLowerCase()]);
+          final existingUser = await UserModel.findByEmail(email);
 
-          if (existingUser.isNotEmpty) {
-            userId = existingUser.first['id'] as int;
+          if (existingUser != null) {
+            userId = existingUser.id!;
           } else {
-            userId = await db.insert('users', {
-              'name_display': nameDisplay,
-              'pwd_hash': 'API_MANAGED_ACCOUNT',
-              'email': email.toLowerCase(),
-              'created_at': now,
-              'updated_at': now,
-            });
+            userId = await UserModel.insert(UserModel(
+              nameDisplay: nameDisplay,
+              pwdHash: 'API_MANAGED_ACCOUNT',
+              email: email.toLowerCase(),
+              createdAt: now,
+              updatedAt: now,
+            ));
           }
         } else {
           // Minimal fallback user creation if profile fetch fails
-          final existingUser = await db.query('users', where: 'email = ?', whereArgs: [_loginId.trim().toLowerCase()]);
-          if (existingUser.isNotEmpty) {
-            userId = existingUser.first['id'] as int;
+          final existingUser = await UserModel.findByEmail(_loginId.trim().toLowerCase());
+          if (existingUser != null) {
+            userId = existingUser.id!;
           } else {
-            userId = await db.insert('users', {
-              'name_display': _loginId.trim(),
-              'pwd_hash': 'API_MANAGED_ACCOUNT',
-              'email': _loginId.trim().toLowerCase(),
-              'created_at': now,
-              'updated_at': now,
-            });
+            userId = await UserModel.insert(UserModel(
+              nameDisplay: _loginId.trim(),
+              pwdHash: 'API_MANAGED_ACCOUNT',
+              email: _loginId.trim().toLowerCase(),
+              createdAt: now,
+              updatedAt: now,
+            ));
           }
         }
 
@@ -163,20 +162,14 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _performLocalLogin() async {
-    final db = await DatabaseHelper.instance.database;
     String searchId = _loginId.trim().toLowerCase();
-
     var bytes = utf8.encode(_password);
     var hashedPwd = sha256.convert(bytes).toString();
 
-    final result = await db.query(
-      'users',
-      where: '(email = ? OR name_display = ?) AND pwd_hash = ?',
-      whereArgs: [searchId, searchId, hashedPwd],
-    );
+    final user = await UserModel.loginLocal(searchId, hashedPwd);
 
-    if (result.isNotEmpty) {
-      int userId = result.first['id'] as int;
+    if (user != null) {
+      int userId = user.id!;
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt('userId', userId);
