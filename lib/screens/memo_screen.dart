@@ -21,17 +21,30 @@ class MemoScreen extends StatefulWidget {
 class _MemoScreenState extends State<MemoScreen> {
   final _contentController = TextEditingController();
   DateTime? _selectedDate;
-  bool _isEditing = false;
+
+  // Variables to handle edit state
+  bool _isEditMode = false;
+  bool _isNewMemo = true;
+  String _originalText = '';
+  DateTime? _originalDate;
 
   @override
   void initState() {
     super.initState();
     if (widget.existingMemo != null) {
-      _isEditing = true;
-      _contentController.text = widget.existingMemo!.contents;
+      _isNewMemo = false;
+      _isEditMode = false; // Initially read-only when viewing existing memo
+
+      _originalText = widget.existingMemo!.contents;
+      _contentController.text = _originalText;
+
       if (widget.existingMemo!.dateTarget != null) {
-        _selectedDate = DateTime.tryParse(widget.existingMemo!.dateTarget!);
+        _originalDate = DateTime.tryParse(widget.existingMemo!.dateTarget!);
+        _selectedDate = _originalDate;
       }
+    } else {
+      _isNewMemo = true;
+      _isEditMode = true; // Editable immediately when creating new memo
     }
   }
 
@@ -42,6 +55,8 @@ class _MemoScreenState extends State<MemoScreen> {
   }
 
   Future<void> _pickDate() async {
+    if (!_isEditMode) return; // Prevent picking date if not in edit mode
+
     DateTime? picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate ?? DateTime.now(),
@@ -53,12 +68,21 @@ class _MemoScreenState extends State<MemoScreen> {
     }
   }
 
+  void _cancelEdit() {
+    setState(() {
+      _isEditMode = false;
+      // Revert to original values
+      _contentController.text = _originalText;
+      _selectedDate = _originalDate;
+    });
+  }
+
   Future<void> _saveMemo() async {
     if (_contentController.text.trim().isEmpty) return;
 
     final db = await DatabaseHelper.instance.database;
 
-    if (_isEditing) {
+    if (!_isNewMemo) {
       await db.update(
         'memos',
         {
@@ -94,7 +118,7 @@ class _MemoScreenState extends State<MemoScreen> {
       child: Scaffold(
         extendBodyBehindAppBar: true,
         appBar: AppBar(
-          title: Text(_isEditing ? 'Read / Edit Memo' : 'Add Memo / Schedule'),
+          title: Text(_isNewMemo ? 'Add Memo / Schedule' : (_isEditMode ? 'Edit Memo' : 'Read Memo')),
           flexibleSpace: ClipRect(
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
@@ -120,6 +144,7 @@ class _MemoScreenState extends State<MemoScreen> {
                 Expanded(
                   child: TextField(
                     controller: _contentController,
+                    readOnly: !_isEditMode, // Lock text field if not editing
                     decoration: const InputDecoration(
                       labelText: 'Memo / Schedule Details',
                       alignLabelWithHint: true,
@@ -143,7 +168,7 @@ class _MemoScreenState extends State<MemoScreen> {
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.calendar_month, color: Colors.black87),
+                          const Icon(Icons.calendar_month, color: Colors.black87),
                           const SizedBox(width: 10),
                           Text(
                             _selectedDate == null
@@ -152,23 +177,59 @@ class _MemoScreenState extends State<MemoScreen> {
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           const Spacer(),
-                          ElevatedButton(
-                              onPressed: _pickDate,
-                              child: const Text('Pick Date')
-                          ),
+                          // Show pick date button only if in edit mode
+                          if (_isEditMode)
+                            ElevatedButton(
+                                onPressed: _pickDate,
+                                child: const Text('Pick Date')
+                            ),
                         ],
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(height: 20),
-                ElevatedButton(
-                  onPressed: _saveMemo,
-                  style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(double.infinity, 50)
+                // Bottom Buttons based on the state
+                if (_isNewMemo)
+                  ElevatedButton(
+                    onPressed: _saveMemo,
+                    style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(double.infinity, 50)
+                    ),
+                    child: const Text('Save'),
+                  )
+                else if (!_isEditMode)
+                  ElevatedButton(
+                    onPressed: () => setState(() => _isEditMode = true),
+                    style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(double.infinity, 50)
+                    ),
+                    child: const Text('Edit'),
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _cancelEdit,
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(double.infinity, 50)
+                          ),
+                          child: const Text('Cancel'),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: _saveMemo,
+                          style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(double.infinity, 50)
+                          ),
+                          child: const Text('Save'),
+                        ),
+                      ),
+                    ],
                   ),
-                  child: Text(_isEditing ? 'Update' : 'Save'),
-                )
               ],
             ),
           ),
