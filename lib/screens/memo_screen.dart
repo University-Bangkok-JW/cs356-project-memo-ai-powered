@@ -1,6 +1,14 @@
 import 'package:flutter/material.dart';
 import 'dart:ui'; // Required for ImageFilter
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:geolocator/geolocator.dart'; // Require geolocator package in pubspec.yaml
+
 import '../models/memo.dart';
+import '../models/platform.dart';
+import '../models/ai_model.dart';
+import '../models/user_api_key.dart';
+import '../models/deepseek_response.dart';
 import 'login_screen.dart';
 
 class MemoScreen extends StatefulWidget {
@@ -27,6 +35,13 @@ class _MemoScreenState extends State<MemoScreen> {
   String _originalText = '';
   DateTime? _originalDate;
 
+  // New Features Variables
+  String? _selectedTag;
+  String? _location;
+  bool _isProcessingAI = false;
+
+  final List<String> _availableTags = ['Work', 'Personal', 'Ideas', 'Shopping', 'Spend', 'Revenue', 'Urgent', 'In Progress', 'Finance', 'Health', 'Learning', 'Meeting', 'Other'];
+
   @override
   void initState() {
     super.initState();
@@ -36,6 +51,8 @@ class _MemoScreenState extends State<MemoScreen> {
 
       _originalText = widget.existingMemo!.contents;
       _contentController.text = _originalText;
+      _selectedTag = widget.existingMemo!.tag;
+      _location = widget.existingMemo!.location;
 
       if (widget.existingMemo!.dateTarget != null) {
         _originalDate = DateTime.tryParse(widget.existingMemo!.dateTarget!);
@@ -44,6 +61,7 @@ class _MemoScreenState extends State<MemoScreen> {
     } else {
       _isNewMemo = true;
       _isEditMode = true; // Editable immediately when creating new memo
+      _fetchLocation();
     }
   }
 
@@ -53,8 +71,104 @@ class _MemoScreenState extends State<MemoScreen> {
     super.dispose();
   }
 
+  /// Fetches the user's current location automatically.
+  Future<void> _fetchLocation() async {
+    bool serviceEnabled;
+    LocationPermission permission;
+
+    serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) return;
+
+    permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) return;
+    }
+
+    if (permission == LocationPermission.deniedForever) return;
+
+    try {
+      Position position = await Geolocator.getCurrentPosition();
+      if (mounted) {
+        setState(() {
+          _location = "${position.latitude.toStringAsFixed(4)}, ${position.longitude.toStringAsFixed(4)}";
+        });
+      }
+    } catch (e) {
+      debugPrint("Could not fetch location: $e");
+    }
+  }
+
+  /// Makes a generic call to the user's active AI model
+  Future<String?> _callAI(String prompt) async {
+    final platforms = await Platform.getAll();
+    if (platforms.isEmpty) return null;
+    final platformId = platforms.first.id;
+
+    final models = await AiModel.getByPlatform(platformId);
+    if (models.isEmpty) return null;
+    final model = models.first.model;
+
+    final apiKeyModel = await UserApiKey.getByPlatform(widget.currentUserId, platformId);
+    if (apiKeyModel == null) return null;
+
+    String endpoint;
+    switch (platformId) {
+      case 'openai': endpoint = 'https://api.openai.com/v1/chat/completions'; break;
+      case 'openrouter': endpoint = 'https://openrouter.ai/api/v1/chat/completions'; break;
+      case 'deepseek':
+      default: endpoint = 'https://api.deepseek.com/chat/completions'; break;
+    }
+
+    try {
+      var response = await http.post(
+          Uri.parse(endpoint),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ${apiKeyModel.tokenHash}',
+          },
+          body: jsonEncode({
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.3
+          })
+      );
+
+      if (response.statusCode == 200) {
+        var data = jsonDecode(utf8.decode(response.bodyBytes));
+        var dsResponse = DeepseekResponse.fromJson(data);
+        if (dsResponse.choices.isNotEmpty) {
+          return dsResponse.choices[0].message.content;
+        }
+      }
+    } catch (e) {
+      debugPrint("AI Error: $e");
+    }
+    return null;
+  }
+
+  /// Asks AI to fix the grammar of the current text.
+  Future<void> _fixGrammar() async {
+    if (_contentController.text.trim().isEmpty) return;
+    setState(() => _isProcessingAI = true);
+
+    String prompt = "Fix the grammar of the following text. Respond ONLY with the corrected text, no extra words, explanations or markdown formatting:\n\n${_contentController.text}";
+    String? fixedText = await _callAI(prompt);
+
+    if (mounted) {
+      setState(() {
+        _isProcessingAI = false;
+        if (fixedText != null && fixedText.isNotEmpty) {
+          _contentController.text = fixedText.trim();
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Failed to fix grammar or API key missing.")));
+        }
+      });
+    }
+  }
+
   Future<void> _pickDate() async {
-    if (!_isEditMode) return; // Prevent picking date if not in edit mode
+    if (!_isEditMode) return;
 
     DateTime? picked = await showDatePicker(
       context: context,
@@ -70,32 +184,55 @@ class _MemoScreenState extends State<MemoScreen> {
   void _cancelEdit() {
     setState(() {
       _isEditMode = false;
-      // Revert to original values
       _contentController.text = _originalText;
       _selectedDate = _originalDate;
+      _selectedTag = widget.existingMemo!.tag;
     });
   }
 
   Future<void> _saveMemo() async {
     if (_contentController.text.trim().isEmpty) return;
 
+    setState(() => _isProcessingAI = true);
+
+    // AI Auto Tagging if none is selected
+    if (_selectedTag == null) {
+      String prompt = "Categorize the following text into exactly ONE of these tags: Work, Personal, Ideas, Shopping, Other. Respond ONLY with the exact tag name, nothing else:\n\n${_contentController.text}";
+      String? aiTag = await _callAI(prompt);
+
+      if (aiTag != null) {
+        String cleanedTag = aiTag.replaceAll(RegExp(r'[^a-zA-Z]'), '').trim();
+        // Fallback to 'Other' if AI hallucinates
+        _selectedTag = _availableTags.contains(cleanedTag) ? cleanedTag : 'Other';
+      } else {
+        _selectedTag = 'Other';
+      }
+    }
+
     if (!_isNewMemo) {
       await Memo.update(
         widget.existingMemo!.id!,
         _contentController.text.trim(),
         _selectedDate?.toIso8601String().substring(0, 10),
+        _selectedTag,
+        _location,
       );
     } else {
       final newMemo = Memo(
         userId: widget.currentUserId,
         contents: _contentController.text.trim(),
         dateTarget: _selectedDate?.toIso8601String().substring(0, 10),
+        tag: _selectedTag,
+        location: _location,
         createdAt: DateTime.now().toIso8601String(),
       );
       await Memo.insert(newMemo);
     }
 
-    if (mounted) Navigator.pop(context, true);
+    if (mounted) {
+      setState(() => _isProcessingAI = false);
+      Navigator.pop(context, true);
+    }
   }
 
   @override
@@ -111,7 +248,7 @@ class _MemoScreenState extends State<MemoScreen> {
       child: Scaffold(
         extendBodyBehindAppBar: true,
         appBar: AppBar(
-          title: Text(_isNewMemo ? 'Add Memo / Schedule' : (_isEditMode ? 'Edit Memo' : 'Read Memo')),
+          title: Text(_isNewMemo ? 'Add Memo' : (_isEditMode ? 'Edit Memo' : 'Read Memo')),
           flexibleSpace: ClipRect(
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
@@ -135,19 +272,125 @@ class _MemoScreenState extends State<MemoScreen> {
             child: Column(
               children: [
                 Expanded(
-                  child: TextField(
-                    controller: _contentController,
-                    readOnly: !_isEditMode, // Lock text field if not editing
-                    decoration: const InputDecoration(
-                      labelText: 'Memo / Schedule Details',
-                      alignLabelWithHint: true,
-                    ),
-                    maxLines: null,
-                    expands: true,
-                    textAlignVertical: TextAlignVertical.top,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Main Text Area
+                      Expanded(
+                        child: TextField(
+                          controller: _contentController,
+                          readOnly: !_isEditMode || _isProcessingAI,
+                          decoration: const InputDecoration(
+                            labelText: 'Memo Details',
+                            alignLabelWithHint: true,
+                          ),
+                          maxLines: null,
+                          expands: true,
+                          textAlignVertical: TextAlignVertical.top,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Bottom Tools Area (Under Memo Details)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Tag Selector
+                          Expanded(
+                            flex: 4,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.5),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
+                                  ),
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<String>(
+                                      isExpanded: true,
+                                      hint: const Text("Select Tag", style: TextStyle(fontSize: 13)),
+                                      value: _selectedTag,
+                                      icon: const Icon(Icons.local_offer, size: 16),
+                                      onChanged: _isEditMode && !_isProcessingAI ? (String? newValue) {
+                                        setState(() => _selectedTag = newValue);
+                                      } : null,
+                                      items: _availableTags.map<DropdownMenuItem<String>>((String value) {
+                                        return DropdownMenuItem<String>(
+                                          value: value,
+                                          child: Text(value, style: const TextStyle(fontSize: 14)),
+                                        );
+                                      }).toList(),
+                                    ),
+                                  ),
+                                ),
+                                if (_isEditMode && _selectedTag == null)
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 4.0),
+                                    child: Text(
+                                      "Auto AI Tag on save",
+                                      style: TextStyle(fontSize: 11, color: Colors.blueGrey, fontStyle: FontStyle.italic),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+
+                          // Location Display
+                          Expanded(
+                            flex: 3,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.3),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(Icons.location_on, color: Colors.redAccent, size: 20),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _location ?? "No Loc",
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+
+                          // Fix Grammar Button
+                          if (_isEditMode) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              flex: 4,
+                              child: ElevatedButton(
+                                onPressed: _isProcessingAI ? null : _fixGrammar,
+                                style: ElevatedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  backgroundColor: Colors.blueAccent.withValues(alpha: 0.1),
+                                ),
+                                child: _isProcessingAI
+                                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                    : const Text("Fix Grammar", style: TextStyle(fontSize: 12), textAlign: TextAlign.center),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 16),
+
+                // Bottom Section: Date Picker
                 ClipRRect(
                   borderRadius: BorderRadius.circular(16),
                   child: BackdropFilter(
@@ -170,10 +413,9 @@ class _MemoScreenState extends State<MemoScreen> {
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           const Spacer(),
-                          // Show pick date button only if in edit mode
                           if (_isEditMode)
                             ElevatedButton(
-                                onPressed: _pickDate,
+                                onPressed: _isProcessingAI ? null : _pickDate,
                                 child: const Text('Pick Date')
                             ),
                         ],
@@ -182,21 +424,18 @@ class _MemoScreenState extends State<MemoScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                // Bottom Buttons based on the state
+
+                // Save / Edit / Cancel Buttons
                 if (_isNewMemo)
                   ElevatedButton(
-                    onPressed: _saveMemo,
-                    style: ElevatedButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 50)
-                    ),
-                    child: const Text('Save'),
+                    onPressed: _isProcessingAI ? null : _saveMemo,
+                    style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
+                    child: _isProcessingAI ? const Text('Processing...') : const Text('Save'),
                   )
                 else if (!_isEditMode)
                   ElevatedButton(
                     onPressed: () => setState(() => _isEditMode = true),
-                    style: ElevatedButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 50)
-                    ),
+                    style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
                     child: const Text('Edit'),
                   )
                 else
@@ -204,21 +443,17 @@ class _MemoScreenState extends State<MemoScreen> {
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: _cancelEdit,
-                          style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(double.infinity, 50)
-                          ),
+                          onPressed: _isProcessingAI ? null : _cancelEdit,
+                          style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
                           child: const Text('Cancel'),
                         ),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
                         child: ElevatedButton(
-                          onPressed: _saveMemo,
-                          style: ElevatedButton.styleFrom(
-                              minimumSize: const Size(double.infinity, 50)
-                          ),
-                          child: const Text('Save'),
+                          onPressed: _isProcessingAI ? null : _saveMemo,
+                          style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
+                          child: _isProcessingAI ? const Text('Processing...') : const Text('Save'),
                         ),
                       ),
                     ],

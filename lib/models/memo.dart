@@ -5,6 +5,8 @@ class Memo {
   final int userId;
   final String contents;
   final String? dateTarget; // Target date for the memo or schedule
+  final String? tag;
+  final String? location;
   final String? createdAt;
 
   Memo({
@@ -12,6 +14,8 @@ class Memo {
     required this.userId,
     required this.contents,
     this.dateTarget,
+    this.tag,
+    this.location,
     this.createdAt,
   });
 
@@ -21,6 +25,8 @@ class Memo {
       'user_id': userId,
       'contents': contents,
       'date_target': dateTarget,
+      'tag': tag,
+      'location': location,
       'created_at': createdAt,
     };
   }
@@ -31,6 +37,8 @@ class Memo {
       userId: map['user_id'] as int,
       contents: map['contents'] as String,
       dateTarget: map['date_target'] as String?,
+      tag: map['tag'] as String?,
+      location: map['location'] as String?,
       createdAt: map['created_at'] as String?,
     );
   }
@@ -42,13 +50,15 @@ class Memo {
     return await db.insert('memos', memo.toMap());
   }
 
-  static Future<int> update(int id, String contents, String? dateTarget) async {
+  static Future<int> update(int id, String contents, String? dateTarget, String? tag, String? location) async {
     final db = await DatabaseHelper.instance.database;
     return await db.update(
       'memos',
       {
         'contents': contents,
         'date_target': dateTarget,
+        'tag': tag,
+        'location': location,
       },
       where: 'id = ?',
       whereArgs: [id],

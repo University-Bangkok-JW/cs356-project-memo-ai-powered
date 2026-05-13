@@ -146,7 +146,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      subtitle: Text(memo.createdAt ?? '', style: const TextStyle(color: Colors.black54)),
+                      subtitle: Padding(
+                        padding: const EdgeInsets.only(top: 4.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(memo.createdAt ?? '', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                            if (memo.tag != null || memo.location != null)
+                              Text(
+                                'Tag: ${memo.tag ?? 'Auto'} | Loc: ${memo.location ?? 'N/A'}',
+                                style: const TextStyle(color: Colors.black87, fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                          ],
+                        ),
+                      ),
                       trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.black54),
                       onTap: () async {
                         final result = await Navigator.push(
