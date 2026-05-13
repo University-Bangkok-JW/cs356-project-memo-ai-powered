@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:ui'; // Required for ImageFilter
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/memo.dart';
 import '../database_helper.dart';
 import 'memo_screen.dart' as memo_page;
@@ -124,7 +125,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             IconButton(
               icon: const Icon(Icons.logout),
-              onPressed: () => Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false),
+              onPressed: () async {
+                // Clear user session from SharedPreferences on logout
+                final prefs = await SharedPreferences.getInstance();
+                await prefs.remove('userId');
+                await prefs.remove('loginTime');
+
+                if (context.mounted) {
+                  Navigator.pushAndRemoveUntil(
+                      context,
+                      MaterialPageRoute(builder: (_) => const LoginScreen()),
+                          (route) => false
+                  );
+                }
+              },
             )
           ],
         ),

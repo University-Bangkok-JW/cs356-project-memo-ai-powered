@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'dart:ui'; // Required for ImageFilter
 import 'package:crypto/crypto.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../database_helper.dart';
 import 'register_screen.dart';
 import 'dashboard_screen.dart';
@@ -45,6 +46,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (result.isNotEmpty) {
         int userId = result.first['id'] as int;
+
+        // Save user session data in SharedPreferences for 30-day persistent login
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setInt('userId', userId);
+        await prefs.setString('loginTime', DateTime.now().toIso8601String());
+
         if (mounted) {
           Navigator.pushReplacement(
               context,

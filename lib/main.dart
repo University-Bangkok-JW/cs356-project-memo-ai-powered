@@ -1,14 +1,40 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/login_screen.dart';
+import 'screens/dashboard_screen.dart';
 
 /// Entry point that launches the Flutter application.
-void main() {
-  runApp(const MyApp());
+void main() async {
+  // Ensure that plugin services are initialized so that SharedPreferences can be used
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final prefs = await SharedPreferences.getInstance();
+  final userId = prefs.getInt('userId');
+  final loginTimeStr = prefs.getString('loginTime');
+
+  bool isLoggedIn = false;
+
+  // Check if user credentials exist and if they are within the 30-day window
+  if (userId != null && loginTimeStr != null) {
+    final loginTime = DateTime.parse(loginTimeStr);
+    if (DateTime.now().difference(loginTime).inDays < 30) {
+      isLoggedIn = true;
+    } else {
+      // Session expired (30 days passed), remove data
+      await prefs.remove('userId');
+      await prefs.remove('loginTime');
+    }
+  }
+
+  runApp(MyApp(isLoggedIn: isLoggedIn, userId: userId));
 }
 
 /// A simple app shell that configures the glass theme and home screen.
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final bool isLoggedIn;
+  final int? userId;
+
+  const MyApp({super.key, required this.isLoggedIn, this.userId});
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +98,9 @@ class MyApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const LoginScreen(),
+      home: isLoggedIn && userId != null
+          ? DashboardScreen(currentUserId: userId!)
+          : const LoginScreen(),
     );
   }
 }
